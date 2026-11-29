@@ -20,7 +20,7 @@ The files `.jks`, `key.properties`, backup files `.vkv`/`.vkbackup`, or CSV expo
 - Update: run `npm run db:migrate` **before** `npm run deploy`, because new migrations must exist before the new code runs.
 - Changing `TOKEN_SECRET` invalidates every refresh token. Change it only if you suspect exposure, and warn users in advance.
 - Back up D1 regularly. Use `npx wrangler d1 export vankey --remote --output <file>` (check the syntax with `npx wrangler d1 export --help` first, because the wrangler version may differ). The backup only contains encrypted data, but it is still personal data: store it separately and never put it in git.
-- Limit: a vault can be at most about 1.5 MB per row (D1 limit). Beyond that, move to R2.
+- Limit per account: 5,000 records and 10 MB in total, 256 KB per record (`server/src/handler.ts`).
 - Keep an eye on the free-plan quotas in the Cloudflare dashboard.
 
 ## 3. Google Drive
@@ -39,7 +39,7 @@ Follow [google-drive-setup.md](google-drive-setup.md). Key points:
 
 ## 5. Not done yet
 
-See [STATUS.md](../project/STATUS.md). Public release tasks (privacy policy, terms, LICENSE, SECURITY.md, the Data safety declaration, store listing) are not done yet because the decision to release widely has not been made.
+See [STATUS.md](../project/STATUS.md). Public release tasks (the Data safety declaration, store listing) are not done yet because the decision to release widely has not been made.
 
 ## 6. Opening registration to others
 
@@ -72,7 +72,7 @@ When public registration is opened, the operator holds other people's data. Comp
   Then run the server and app tests. Existing accounts keep the version they agreed to; the app does not yet ask users to agree again.
 - **Links in the app:** default to `https://vankey.onigix.com`; override with `SITE_URL` at build time, no code change needed. Page paths are in `app/lib/app/legal.dart`; if you change a page path, update it there and in `site/src/pages`.
 - **UI strings:** Vietnamese in the code, English in `app/lib/app/i18n_en.dart`. When adding a new string, add both.
-- **License:** there is no LICENSE file yet. Choose a license before publishing the source code.
+- **License:** the source code is `AGPL-3.0-only` (see [LICENSE](../../LICENSE) and the License section of [README.md](../../README.md)).
 
 ### 6.5 Known code gaps
 - Removed or expired device entries are not cleaned up automatically (the Privacy page states this).

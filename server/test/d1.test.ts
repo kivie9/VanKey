@@ -5,37 +5,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { D1Store } from '../src/d1_store.ts';
 import type { D1Like } from '../src/d1_store.ts';
+import { sqliteD1 } from './sqlite_d1.ts';
 import { createHandler, KDF_ITERATIONS, REFRESH_REUSE_GRACE, TERMS_VERSION } from '../src/handler.ts';
 import { pbkdf2, toBase64 } from '../src/util.ts';
-
-function sqliteD1(): D1Like {
-  const db = new DatabaseSync(':memory:');
-  db.exec('PRAGMA foreign_keys = ON');
-  for (const f of ['0001_init.sql', '0002_attempts_updated_at.sql', '0003_users_username.sql', '0004_users_kdf_iter.sql', '0005_devices_prev_refresh.sql', '0006_devices_rotated_at.sql', '0007_users_terms.sql']) db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
-  return {
-    prepare(sql: string) {
-      const stmt = db.prepare(sql);
-      let params: unknown[] = [];
-      const api = {
-        bind(...v: unknown[]) {
-          params = v.map((x) => (x === undefined ? null : x));
-          return api;
-        },
-        async first<T>() {
-          return (stmt.get(...(params as any[])) as T) ?? null;
-        },
-        async all<T>() {
-          return { results: stmt.all(...(params as any[])) as T[] };
-        },
-        async run() {
-          const r = stmt.run(...(params as any[]));
-          return { meta: { changes: Number(r.changes) } };
-        },
-      };
-      return api as any;
-    },
-  };
-}
 
 const USER = 'minh.van';
 const key = (n = 1) => toBase64(new Uint8Array(32).fill(n));
@@ -77,26 +49,6 @@ test('D1: đăng ký, đăng nhập, refresh xoay vòng, thu hồi thiết bị'
   assert.equal(((await (await s.call('GET', '/devices', { token: a.accessToken })).json()) as any).devices.length, 1);
 });
 
-test('D1: kho với If-Match/If-None-Match, 409 khi lệch, byte nhị phân nguyên vẹn', async () => {
-  const s = setup();
-  const a = (await (await s.call('POST', '/auth/register', { body: { termsVersion: TERMS_VERSION, username: USER, authKey: key() } })).json()) as any;
-  const blob = new Uint8Array(300).map((_, i) => i % 256); // có đủ các giá trị byte, kể cả 0
-  assert.equal((await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-none-match': '*' }, raw: blob })).status, 200);
-  assert.equal((await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-none-match': '*' }, raw: blob })).status, 409);
-
-  const got = await s.call('GET', '/vault', { token: a.accessToken });
-  assert.equal(got.headers.get('etag'), '"v1"');
-  assert.deepEqual(new Uint8Array(await got.arrayBuffer()), blob);
-
-  const next = new Uint8Array(64).fill(9);
-  const ok = await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-match': '"v1"' }, raw: next });
-  assert.equal(ok.status, 200);
-  const stale = await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-match': '"v1"' }, raw: blob });
-  assert.equal(stale.status, 409);
-  assert.equal(((await stale.json()) as any).version, 2);
-  assert.deepEqual(new Uint8Array(await (await s.call('GET', '/vault', { token: a.accessToken })).arrayBuffer()), next);
-});
-
 test('D1: khóa đăng nhập sai lưu bền trong bảng attempts và hết hạn đúng giờ', async () => {
   const s = setup();
   await s.call('POST', '/auth/register', { body: { termsVersion: TERMS_VERSION, username: USER, authKey: key() } });
@@ -112,10 +64,12 @@ test('D1: khóa đăng nhập sai lưu bền trong bảng attempts và hết h�
 test('D1: xóa người dùng kéo theo thiết bị và kho (ON DELETE CASCADE)', async () => {
   const s = setup();
   const a = (await (await s.call('POST', '/auth/register', { body: { termsVersion: TERMS_VERSION, username: USER, authKey: key() } })).json()) as any;
-  await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-none-match': '*' }, raw: new Uint8Array(64) });
+  await s.call('POST', '/v2/vault', { token: a.accessToken, body: { header: { vaultId: 'v1', keyslots: [{ id: 's' }] } } });
+  await s.call('POST', '/v2/records', { token: a.accessToken, body: { keyEpoch: 1, changes: [{ id: 'a', expectedRev: 0, blob: toBase64(new Uint8Array(64)) }] } });
   const db = (s.store as any).db as D1Like;
   await db.prepare('DELETE FROM users WHERE id = ?').bind(a.accountId).run();
-  assert.equal(await s.store.getVault(a.accountId), null);
+  assert.equal(await s.store.getVaultMeta(a.accountId), null);
+  assert.deepEqual(await s.store.changesSince(a.accountId, 0, 10), []);
   assert.equal(await s.store.deviceById(a.deviceId), null);
 });
 
@@ -171,10 +125,10 @@ test('D1: đổi mật khẩu, băm lại tài khoản cũ, xóa tài khoản x�
   assert.equal((await s.call('POST', '/auth/login', { body: { username: USER, authKey: key(2) } })).status, 200);
   assert.equal((await s.store.userById(a.accountId))!.kdfIter, KDF_ITERATIONS);
 
-  await s.call('PUT', '/vault', { token: a.accessToken, raw: new Uint8Array(64).fill(1), headers: { 'if-none-match': '*' } });
+  await s.call('POST', '/v2/vault', { token: a.accessToken, body: { header: { vaultId: 'v1', keyslots: [{ id: 's' }] } } });
   assert.equal((await s.call('DELETE', '/account', { token: a.accessToken, body: { authKey: key(2) } })).status, 204);
   assert.equal(await s.store.countUsers(), 0);
-  assert.equal(await s.store.getVault(a.accountId), null);
+  assert.equal(await s.store.getVaultMeta(a.accountId), null);
   assert.equal((await s.store.devicesOf(a.accountId)).length, 0);
   assert.equal(await s.store.deviceById(a.deviceId), null);
 });

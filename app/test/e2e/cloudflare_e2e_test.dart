@@ -4,11 +4,13 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vankey/core/crypto/kdf.dart';
+import 'package:vankey/core/errors.dart';
 import 'package:vankey/core/sync/cloudflare_sync.dart';
+import 'package:vankey/core/sync/record_sync.dart';
 import 'package:vankey/core/sync/sync_provider.dart';
-import 'package:vankey/core/sync/sync_service.dart';
 import 'package:vankey/core/vault/hlc.dart';
 import 'package:vankey/core/vault/models.dart';
+import 'package:vankey/core/vault/record_codec.dart';
 import 'package:vankey/core/vault/vault_session.dart';
 
 import '../helpers/node_server.dart';
@@ -86,7 +88,7 @@ Future<void> main() async {
       saved.add(n);
     });
     // Màn Thiết bị và đồng bộ chạy cùng lúc (trước đây: gửi cùng một refresh token hai lần → máy chủ gỡ thiết bị).
-    final results = await Future.wait([sync.devices(), sync.fetch(), sync.devices()]);
+    final results = await Future.wait([sync.devices(), sync.fetchVault(), sync.devices()]);
     expect(saved, hasLength(1), reason: 'chỉ một lần làm mới');
     expect(sync.session.refreshToken, saved.single.refreshToken, reason: 'token mới đã được lưu trước khi dùng');
     expect((results[0] as List<CloudflareDevice>).single.current, isTrue);
@@ -106,7 +108,7 @@ Future<void> main() async {
     await expectLater(api.refresh(sync.session), throwsA(isA<SyncAuthException>()));
   });
 
-  test('hai thiết bị đồng bộ kho thật qua HTTP: thêm, gộp, mã hóa đầu cuối', skip: skip, () async {
+  test('hai thiết bị đồng bộ kho thật qua HTTP: thêm, gộp, chỉ gửi mục đổi, mã hóa đầu cuối', skip: skip, () async {
     final srv = await NodeServer.start();
     addTearDown(srv.stop);
     final key = await authKey('mk-2');
@@ -117,31 +119,42 @@ Future<void> main() async {
     final clockA = HlcClock(node: 'phone');
     final dataA = const VaultData().upsert(Item.create(type: ItemType.login, title: 'GitHub', clock: clockA, values: {'username': 'van', 'password': 'bí-mật-123'}));
 
-    final svcA = SyncService(CloudflareSync(api, sa));
+    final remoteA = CloudflareSync(api, sa);
+    final svcA = RecordSyncService(remoteA);
     final out = await svcA.sync(session: vaultA, local: dataA);
     expect(out.uploaded, isTrue);
-    final stateA = out.state;
 
     // Máy chủ chỉ thấy bản mã hóa: không chứa mật khẩu hay tên mục ở dạng đọc được.
-    final raw = (await CloudflareSync(api, sa).fetch())!.bytes;
-    final text = latin1.decode(raw);
-    expect(text.contains('bí-mật-123'), isFalse);
-    expect(text.contains('GitHub'), isFalse);
+    final page = await remoteA.changes(0);
+    expect(page.records.map((r) => r.id).toSet(), {dataA.items.single.id, VaultRecords.metaId});
+    for (final r in page.records) {
+      final text = latin1.decode(r.blob);
+      expect(text.contains('bí-mật-123'), isFalse);
+      expect(text.contains('GitHub'), isFalse);
+    }
 
-    // Máy B mở cùng kho bằng passphrase rồi đồng bộ.
-    final vaultB = await VaultSession.openWithPassphrase(raw, 'vault-passphrase-1');
-    var dataB = VaultData.fromJson(vaultB.payload);
-    expect(dataB.items.single.title, 'GitHub');
-    dataB = dataB.upsert(Item.create(type: ItemType.login, title: 'Gmail', clock: HlcClock(node: 'laptop')));
-    final outB = await SyncService(CloudflareSync(api, sb)).sync(session: vaultB, local: dataB, state: SyncState(baseBytes: raw));
+    // Máy B mở kho từ header trên máy chủ rồi tải các mục về.
+    final remoteB = CloudflareSync(api, sb);
+    final info = (await remoteB.fetchVault())!;
+    await expectLater(VaultSession.openHeaderWithPassphrase(info.header, 'sai'), throwsA(isA<AuthenticationFailedException>()));
+    final vaultB = await VaultSession.openHeaderWithPassphrase(info.header, 'vault-passphrase-1');
+    final downB = await RecordSyncService(remoteB).sync(session: vaultB, local: const VaultData());
+    expect(downB.data.items.single.title, 'GitHub');
+    expect(downB.uploaded, isFalse, reason: 'tải về thì không ghi gì lên máy chủ');
+
+    final dataB = downB.data.upsert(Item.create(type: ItemType.login, title: 'Gmail', clock: HlcClock(node: 'laptop')));
+    final before = (await remoteB.fetchVault())!.seq;
+    final outB = await RecordSyncService(remoteB).sync(session: vaultB, local: dataB, state: downB.state);
     expect(outB.uploaded, isTrue);
+    expect((await remoteB.changes(before)).records.map((r) => r.id), [dataB.items.firstWhere((i) => i.title == 'Gmail').id], reason: 'chỉ gửi mục mới');
 
     // Máy A đồng bộ lại thấy mục của B.
-    final outA2 = await svcA.sync(session: vaultA, local: dataA, state: stateA);
+    final outA2 = await svcA.sync(session: vaultA, local: dataA, state: out.state);
     expect(outA2.data.items.map((i) => i.title).toSet(), {'GitHub', 'Gmail'});
+    expect(outA2.uploaded, isFalse);
   });
 
-  test('ghi chen thật qua HTTP: bên giữ phiên bản cũ nhận 409 rồi tự gộp và hội tụ', skip: skip, () async {
+  test('ghi chen thật qua HTTP: bên giữ trạng thái cũ vẫn gộp đủ và hội tụ', skip: skip, () async {
     final srv = await NodeServer.start();
     addTearDown(srv.stop);
     final key = await authKey('mk-3');
@@ -151,7 +164,7 @@ Future<void> main() async {
     final (va, _) = await VaultSession.create(passphrase: 'vault-passphrase-2', params: _fast);
     final ca = HlcClock(node: 'a');
     var da = const VaultData().upsert(Item.create(type: ItemType.login, title: 'A1', clock: ca));
-    final seed = (await SyncService(CloudflareSync(api, sa)).sync(session: va, local: da)).state;
+    final seed = (await RecordSyncService(CloudflareSync(api, sa)).sync(session: va, local: da)).state;
 
     final vb = await VaultSession.openWithPassphrase(seed.baseBytes!, 'vault-passphrase-2');
     var db = VaultData.fromJson(vb.payload);
@@ -159,9 +172,26 @@ Future<void> main() async {
     da = da.upsert(Item.create(type: ItemType.login, title: 'A2', clock: ca));
 
     // B đẩy lên trước; A (còn giữ trạng thái cũ) đẩy sau → phải gộp, không mất mục nào.
-    await SyncService(CloudflareSync(api, sb)).sync(session: vb, local: db, state: seed);
-    final outA = await SyncService(CloudflareSync(api, sa)).sync(session: va, local: da, state: seed);
+    await RecordSyncService(CloudflareSync(api, sb)).sync(session: vb, local: db, state: seed);
+    final outA = await RecordSyncService(CloudflareSync(api, sa)).sync(session: va, local: da, state: seed);
     expect(outA.data.items.map((i) => i.title).toSet(), {'A1', 'A2', 'B1'});
+  });
+
+  test('nhiều mục hơn một yêu cầu và một trang: tải lên và tải về đủ', skip: skip, () async {
+    final srv = await NodeServer.start();
+    addTearDown(srv.stop);
+    final s = await api.register(srv.url, _username, await authKey('mk-many'), 'A');
+    final (vault, _) = await VaultSession.create(passphrase: 'vault-passphrase-3', params: _fast);
+    final clock = HlcClock(node: 'a');
+    var data = const VaultData();
+    for (var i = 0; i < 230; i++) {
+      data = data.upsert(Item.create(type: ItemType.login, title: 'Mục $i', clock: clock));
+    }
+    final remote = CloudflareSync(api, s);
+    await RecordSyncService(remote).sync(session: vault, local: data);
+    final other = await VaultSession.openHeaderWithPassphrase((await remote.fetchVault())!.header, 'vault-passphrase-3');
+    final down = await RecordSyncService(remote).sync(session: other, local: const VaultData());
+    expect(down.data.items, hasLength(230));
   });
 
   test('refresh tự động khi access token hết hạn, và báo lại token mới', skip: skip, () async {
@@ -171,7 +201,7 @@ Future<void> main() async {
     final stale = s0.withTokens(s0.accessToken, s0.refreshToken, DateTime.now().subtract(const Duration(minutes: 1)));
     CloudflareSession? saved;
     final sync = CloudflareSync(api, stale, onSession: (s) => saved = s);
-    expect(await sync.fetch(), isNull); // chưa có kho, nhưng phải xác thực được
+    expect(await sync.fetchVault(), isNull); // chưa có kho, nhưng phải xác thực được
     expect(saved, isNotNull);
     expect(saved!.refreshToken, isNot(s0.refreshToken), reason: 'refresh token phải được xoay vòng');
     expect(sync.session.expiresAt.isAfter(DateTime.now()), isTrue);
@@ -189,7 +219,7 @@ Future<void> main() async {
     expect(list.where((d) => d.current).single.name, 'Điện thoại');
 
     await api.revokeDevice(sa, sb.deviceId);
-    await expectLater(CloudflareSync(api, sb).fetch(), throwsA(isA<SyncAuthException>()));
+    await expectLater(CloudflareSync(api, sb).fetchVault(), throwsA(isA<SyncAuthException>()));
     expect((await api.devices(sa)).length, 1);
   });
 
@@ -206,6 +236,6 @@ Future<void> main() async {
         username: _username,
       ),
     );
-    await expectLater(unreachable.fetch(), throwsA(isA<SyncNetworkException>()));
+    await expectLater(unreachable.fetchVault(), throwsA(isA<SyncNetworkException>()));
   });
 }

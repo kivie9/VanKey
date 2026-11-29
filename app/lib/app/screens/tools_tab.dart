@@ -62,6 +62,7 @@ class ToolsTab extends StatelessWidget {
             final t = tools[i];
             return Card(
               child: InkWell(
+                mouseCursor: WidgetStateMouseCursor.clickable,
                 onTap: t.$4,
                 child: Padding(
                   padding: const EdgeInsets.all(Gap.md),

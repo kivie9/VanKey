@@ -53,8 +53,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return LayoutBuilder(
       builder: (context, box) {
         // Cửa sổ rộng (Windows, máy tính bảng ngang): bố cục máy tính theo prototype.
-        if (box.maxWidth >= DesktopHome.minWidth)
+        if (box.maxWidth >= DesktopHome.minWidth) {
           return DesktopHome(controller: c);
+        }
         final body = ListenableBuilder(
           listenable: c,
           builder: (context, _) => IndexedStack(
@@ -241,8 +242,9 @@ class _ItemsTabState extends State<_ItemsTab> {
                     onPressed: () async {
                       await manageGroups(ctx, c);
                       if (_groupFilter.isNotEmpty &&
-                          !c.groups.contains(_groupFilter))
+                          !c.groups.contains(_groupFilter)) {
                         setState(() => _groupFilter = '');
+                      }
                       setSheet(() {});
                     },
                   ),

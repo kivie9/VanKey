@@ -1,4 +1,4 @@
-import type { Attempt, Device, PutResult, Store, User, VaultRow } from './store.ts';
+import type { Attempt, Device, RecordChange, Store, Usage, User, VaultMeta, VaultRecord, WriteResult } from './store.ts';
 
 // Phần tối thiểu của D1 mà ta dùng (tránh phụ thuộc gói kiểu của Cloudflare).
 interface D1Result<T> {
@@ -13,6 +13,8 @@ interface D1Statement {
 }
 export interface D1Like {
   prepare(sql: string): D1Statement;
+  /** Chạy lần lượt các câu lệnh trong một giao dịch. */
+  batch(statements: D1Statement[]): Promise<D1Result<unknown>[]>;
 }
 
 type Row = Record<string, unknown>;
@@ -90,7 +92,8 @@ export class D1Store implements Store {
 
   async deleteUser(userId: string): Promise<void> {
     // Xóa từng bảng (không dựa vào ON DELETE CASCADE, vì khóa ngoại có thể không được bật).
-    await this.db.prepare('DELETE FROM vaults WHERE user_id = ?').bind(userId).run();
+    await this.db.prepare('DELETE FROM vault_records WHERE user_id = ?').bind(userId).run();
+    await this.db.prepare('DELETE FROM vault_meta WHERE user_id = ?').bind(userId).run();
     await this.db.prepare('DELETE FROM devices WHERE user_id = ?').bind(userId).run();
     await this.db.prepare('DELETE FROM users WHERE id = ?').bind(userId).run();
   }
@@ -139,29 +142,88 @@ export class D1Store implements Store {
     await this.db.prepare('UPDATE devices SET revoked = 1 WHERE user_id = ? AND id != ?').bind(userId, keepId).run();
   }
 
-  async getVault(userId: string): Promise<VaultRow | null> {
-    const r = await this.db.prepare('SELECT * FROM vaults WHERE user_id = ?').bind(userId).first<Row>();
+  async getVaultMeta(userId: string): Promise<VaultMeta | null> {
+    const r = await this.db.prepare('SELECT * FROM vault_meta WHERE user_id = ?').bind(userId).first<Row>();
     if (!r) return null;
-    return { userId, version: r.version as number, blob: bytes(r.blob) ?? new Uint8Array(0), updatedAt: r.updated_at as number };
+    return { userId, vaultId: r.vault_id as string, header: r.header as string, headerVersion: Number(r.header_version), keyEpoch: Number(r.key_epoch), seq: Number(r.seq) };
   }
 
-  async putVault(userId: string, expected: number | null, blob: Uint8Array, now: number): Promise<PutResult> {
-    if (expected === null) {
-      const res = await this.db
-        .prepare('INSERT OR IGNORE INTO vaults (user_id, version, blob, updated_at) VALUES (?, 1, ?, ?)')
-        .bind(userId, blob, now)
-        .run();
-      if ((res.meta?.changes ?? 0) > 0) return { ok: true, version: 1 };
-    } else {
-      // Một câu UPDATE có điều kiện: chỉ ghi nếu phiên bản vẫn như ta đã đọc (nguyên tử trong D1).
-      const res = await this.db
-        .prepare('UPDATE vaults SET blob = ?, version = version + 1, updated_at = ? WHERE user_id = ? AND version = ?')
-        .bind(blob, now, userId, expected)
-        .run();
-      if ((res.meta?.changes ?? 0) > 0) return { ok: true, version: expected + 1 };
+  async createVaultMeta(userId: string, vaultId: string, header: string): Promise<boolean> {
+    const res = await this.db
+      .prepare('INSERT OR IGNORE INTO vault_meta (user_id, vault_id, header, header_version, key_epoch, seq) VALUES (?, ?, ?, 1, 1, 0)')
+      .bind(userId, vaultId, header)
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  async updateVaultHeader(userId: string, expectedVersion: number, header: string): Promise<boolean> {
+    const res = await this.db
+      .prepare('UPDATE vault_meta SET header = ?, header_version = header_version + 1 WHERE user_id = ? AND header_version = ?')
+      .bind(header, userId, expectedVersion)
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  async usage(userId: string, ids: string[]): Promise<Usage> {
+    const marks = ids.map(() => '?').join(',') || "''";
+    const r = await this.db
+      .prepare(
+        'SELECT COUNT(*) AS n, COALESCE(SUM(length(blob)), 0) AS b, ' +
+          `COALESCE(SUM(CASE WHEN record_id IN (${marks}) THEN 1 ELSE 0 END), 0) AS m, ` +
+          `COALESCE(SUM(CASE WHEN record_id IN (${marks}) THEN length(blob) ELSE 0 END), 0) AS mb ` +
+          'FROM vault_records WHERE user_id = ?',
+      )
+      .bind(...ids, ...ids, userId)
+      .first<Row>();
+    return { count: Number(r?.n ?? 0), bytes: Number(r?.b ?? 0), matched: Number(r?.m ?? 0), matchedBytes: Number(r?.mb ?? 0) };
+  }
+
+  async changesSince(userId: string, since: number, limit: number): Promise<VaultRecord[]> {
+    const r = await this.db
+      .prepare('SELECT record_id, rev, seq, blob FROM vault_records WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?')
+      .bind(userId, since, limit)
+      .all<Row>();
+    return (r.results ?? []).map((x) => ({ id: x.record_id as string, rev: Number(x.rev), seq: Number(x.seq), blob: bytes(x.blob) ?? new Uint8Array(0) }));
+  }
+
+  async writeRecords(userId: string, keyEpoch: number, changes: RecordChange[], now: number): Promise<WriteResult[]> {
+    // Mỗi thay đổi hai câu: cấp seq mới, rồi ghi có điều kiện. Cả loạt là một giao dịch nên không ai đọc chen vào giữa.
+    const statements: D1Statement[] = [];
+    for (const c of changes) {
+      statements.push(this.db.prepare('UPDATE vault_meta SET seq = seq + 1 WHERE user_id = ?').bind(userId));
+      statements.push(
+        c.expectedRev === 0
+          ? this.db
+              .prepare(
+                'INSERT OR IGNORE INTO vault_records (user_id, record_id, rev, seq, blob, updated_at) ' +
+                  'SELECT ?, ?, 1, seq, ?, ? FROM vault_meta WHERE user_id = ? AND key_epoch = ?',
+              )
+              .bind(userId, c.id, c.blob, now, userId, keyEpoch)
+          : this.db
+              .prepare(
+                'UPDATE vault_records SET rev = rev + 1, seq = (SELECT seq FROM vault_meta WHERE user_id = ?), blob = ?, updated_at = ? ' +
+                  'WHERE user_id = ? AND record_id = ? AND rev = ? AND EXISTS (SELECT 1 FROM vault_meta WHERE user_id = ? AND key_epoch = ?)',
+              )
+              .bind(userId, c.blob, now, userId, c.id, c.expectedRev, userId, keyEpoch),
+      );
     }
-    const cur = await this.db.prepare('SELECT version FROM vaults WHERE user_id = ?').bind(userId).first<Row>();
-    return { ok: false, current: cur ? (cur.version as number) : null };
+    const done = await this.db.batch(statements);
+    const results: WriteResult[] = changes.map((c, i) => {
+      const ok = (done[2 * i + 1]?.meta?.changes ?? 0) > 0;
+      return { id: c.id, ok, rev: ok ? c.expectedRev + 1 : 0 };
+    });
+    const lost = results.filter((r) => !r.ok);
+    if (lost.length > 0) {
+      const current = await this.db
+        .prepare(`SELECT record_id, rev FROM vault_records WHERE user_id = ? AND record_id IN (${lost.map(() => '?').join(',')})`)
+        .bind(userId, ...lost.map((r) => r.id))
+        .all<Row>();
+      for (const row of current.results ?? []) {
+        const hit = lost.find((r) => r.id === row.record_id);
+        if (hit) hit.rev = Number(row.rev);
+      }
+    }
+    return results;
   }
 
   async getAttempt(key: string): Promise<Attempt> {

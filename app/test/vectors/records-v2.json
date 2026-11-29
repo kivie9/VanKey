@@ -1,0 +1,143 @@
+{
+  "keyEpoch": 1,
+  "header": {
+    "vaultId": "9709dcc3-1188-4382-8a40-6fee8276971d",
+    "revision": 1,
+    "updatedAt": "2026-11-28T05:55:26.083398Z",
+    "cipher": "xchacha20poly1305-ietf",
+    "keyslots": [
+      {
+        "id": "408925df-db90-47e3-ac9b-d583867fe9e9",
+        "type": "passphrase",
+        "kdf": {
+          "alg": "argon2id13",
+          "opslimit": 3,
+          "memlimit": 67108864,
+          "salt": "2mK5Z9OMRBCIVjfbs4mw5w=="
+        },
+        "wrap": {
+          "nonce": "HLmJ0yO4EeUMOtNX6h+7JKz3QBKj40JY",
+          "ct": "pjM99LPKx0m+20hYP0srPjtfj0ISj/FjWH46da7kcvTvUAdu+Gio+v/PmxrNXfA7"
+        }
+      },
+      {
+        "id": "34ac21f7-0732-4ce6-beb0-2ed7d239955c",
+        "type": "recovery",
+        "kdf": {
+          "alg": "hkdf-sha256",
+          "salt": "rkYcJLc0vYX18+3p5Vsdcg==",
+          "info": "vankey/recovery/v1"
+        },
+        "wrap": {
+          "nonce": "lffemtf32+LPz3ciuIF7MDticHVEFKRx",
+          "ct": "xGnqzyfFPru2ndEpsaVa8MzAd8dOvAlPvhfn9PLU2DPTanKa28FsBEcfRhcmb0Nm"
+        }
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "blobB64": "hffdCoHJkZ5u0h2DBSwjyv4JN7mCDCetoU1I/Ypb2PUcmVH5OfH4lCMM8j8emu8B8f6BidLVg70V2bkQfw3JkDuS1xw2iExkg3W6u47tErV2jQaw3NqxW9mggV75SwOEw1WJi7TcrT1YJyJceQ/4X+MMBiCr/AK46Kyr2AbCn781SpctjB9QEDaJY/MttSZZpf4JnxVwYvEeD5Jib2JcV07kAwAZEp9sS2dLDpAn8ObLYhMOMelggsZM/x9eXCsXl6erDS3pqhnq2aiiQzTfaP5WIJxAxyrZUnyGSyouZEbLUyzuvJzV98UiNQmWL+ngdGpmtruejGQQZivM2497ZMmpgXRTjDUoZRO1SFjGoBmd4HH1+6eGRgkC5+29p8eC9v6/931IoyAxLQbMRZs/i+2kC1ltadqGPg9/x/nk75KU4nblVzvFI0vVnzfd3CiI5IIEN9Pqvn6mOaszqblJE6k4YLtMymgpLUBW+8oU2WjwJ8eqzRN91P3LNWAXEQ0p+A43vgA2qEcWFlLI1qr+QFYECFhedMMmlJJvyIck99p0HTAMZDB3Kf1bsbdn710Q8B+1Tqsgll6zBxmGgvLoUMDismdwHrhrQF+604RP71QvgyObU7WLDlRG2Ef1Q2FRdub4d5SCZi7Ww5vn0ObZDtnWmng7zTPZPzEm+bpF8Kq9q15A5tVp5ZxmaF3TcLUD8lMgTLv7Z8mx2mS2UgMvLpt3HWF93c/u",
+      "content": {
+        "tombstone": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "deletedAt": "2026-11-10T00:00:00.000Z",
+          "hlc": "1793000000002:0:devA"
+        }
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "blobB64": "Jdq1X04VWZyISyjFL73Tqq4Z4uB/iQ1dWFwfjXXHdx2TpAhxKFJQmPfs1SuXfhg54m62JDrjBcowJSNBTkBY32Fp1xmi++3Yk/tnOtixpY0wAu4kf5GUNFkqiWLIKp9tTkHiF+10+OS4PgatOBznmdWDWYOaHk1uezWM3SDCxI9MA/ip030neMB7UN8iKpe9DlnxSgfmEV7tvjNgouxQZ8ctD1p7vPCWLxf3v7117U3OpNMH511RvAWpqGSxf5n2br3egcCLc/MOvHHbXO4VT+IHxRmxgBcwnstDxfqonVrTi+Iy+s1CzAa70lsE3O227okiqvFNTuz6poCpkrPAKieQcThh4cOIuDUpePwCZxsQUR4+AP+2pxEo8Y4zflnazz0CU0OMEJcy+kmN6FYuwEPwsonis46Jr8J9r7xfSvlHz4L7LgUKHl3O1klHrFn23QqeNUMber/GYpsXy1INjNXPzs3cICFyRz0jBNkl5VvnyLADxwnDfCogb1bisjXcs61jo9Vz/2pp31Cd80u7lKMcIV8pjXQAZQl5ST0orlr588UZ2wXWr+u0D9nmCOqwkwJbstmvjdw9HdGkPwqxCOQAupB+1SmrttDqsLz8AjNUzz3lNaaa0i7AQRQrv9ihbKgWoq3VQ7cHS2dOlN54zPKx5v/AR07HBitwCLlVc7Crec7sPi9bw0zUTdBJSWz6hf5p3Qpv0fmvR8unCBsJ2MT7E41KlfB/dbcfoqN4ekMZWigw4GoFGEYL1Jvkjp+IpeiMxew0GZKtv5UvC9n7fiMi5s22aoCzMwF8yRUulBHCklN8FTCmLtDYlo6QHVkxOuGHWkDeSNdMVZM1qGr+WhuoYBEEg/Yu3rEwe5b9tPKY5D2SVpw0TyL4m873adHGmXwY20YEF/k8xHF9vv4q1XYYEaMbyUBt/6xc1WIwZOk7XqDNvZMN0a6A8VHhzLqmMUyz2naJbCBs5m62/XFmJTGWB1wJDy0eWRtTHMcnTuOYKZWd6+qwip2TTcXnpsiSu2k3zgQ7xvhrvl4SlIzc6PyQxxitAD+Xgaj75lrkhmFsY5Dv5a1aAP61seEpL8QpcxrjF0EGid0zULFOtyTnY/j1ly/eYUnOCh7JEWWqvBs11DgZKOFAPv9HHYMo+LEQtxuJiNp+5786NEXOfwTaGqqyg7eyUj4PCm03Y0oLcE6K1Q5av9QBnBw3lYae74iJTSaZwJuyxLidw+knZDnjfwodEbZ8PzB2fhZ7gOfLXil1KpIfXjVoTxpdXZ5FGXW0rLsGkWbJprv0KZ8wiRvnN7Rm25x0Os5spJXsxM0fTsYzfsJbysC9s/G3sf7VokaytluVG5n8PU8ZQWNmIVVocC11hZ9ZvlIom55ibbtefnKez7lnUbe+auMobg/JRzf65vxcPlVqPGY=",
+      "content": {
+        "item": {
+          "futureField": {
+            "x": 1
+          },
+          "id": "11111111-1111-4111-8111-111111111111",
+          "type": "login",
+          "title": "GitHub",
+          "fields": [
+            {
+              "key": "username",
+              "value": "vankey-test",
+              "secret": false,
+              "kind": "text"
+            },
+            {
+              "key": "password",
+              "value": "mật-khẩu-giả-123",
+              "secret": true,
+              "kind": "text"
+            },
+            {
+              "key": "url",
+              "value": "https://github.com",
+              "secret": false,
+              "kind": "url"
+            },
+            {
+              "label": "Câu hỏi bảo mật",
+              "value": "Con mèo",
+              "secret": true,
+              "kind": "text"
+            }
+          ],
+          "totp": {
+            "secret": "JBSWY3DPEHPK3PXP",
+            "algo": "SHA1",
+            "digits": 6,
+            "period": 30
+          },
+          "group": "Công việc",
+          "favorite": true,
+          "pwHistory": [],
+          "createdAt": "2026-11-01T08:00:00.000Z",
+          "updatedAt": "2026-11-02T09:30:00.000Z",
+          "deletedAt": null,
+          "hlc": "1793000000000:0:devA"
+        }
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "blobB64": "MAgCkwq2AJxO7jyVMCEPeaI6fxlascJbgw6GK4whQOviSLQaKtyt+kBghJSb/Q8uyajRMG+BGorPu5ZfhVRKWCyUOdRIs7uB5FMAI7NZiysii1dppQAcYyU+E81OoN3ey5Pw/qtoREfzhN431j1y4xYgdI79GnPcZMzFW9f7HmmdawP3GriYNj0PMJk+CUxvkkzLu4pNe0pLpGB5CXe5YJ/blxUDWqnt1UVisB4IK4Y4P36/lNKX5RObQ7VnMe2p30gtwY/CDUVbbEXNP/olQDmklNTE9gguO3vH7fcvg1JNuuMRLc7JVGXRQyygZYkB1gyayckhFGjjtOLOfXMmoBvHVzdd2kJjmilk+y5lOlJG/DdJ1i0j0K6Zwoqu53GDSx8C2Dl2EHUrb8kzQIBA03PwBtfFPF/vtOl4uAQH0turL6vhEdcDQ039h3r6cD3KoW4WK2/iMCKDeX/mX/lWWNaPYbwJ6iLWlvyeEKxFzxZLx599lpStuV+rV+RZIg6wGpg+G2UUosBRaFVjMG0uUTFI+f9BpXUNBsRKY0SX48GNhUTbN/Hsy0zkKnnqvQujCyr2Nf9KL7ova1zjbKQgNEntInKao7D0/Q7583rJIwMUDfpoSduih8Gxb+DNt4GvB7jdgjNxGVTXcLUADop5e4wUL3TaUxqm4cA2wZ2WLP1uFqgpEKlUmtRSMhhNh+5s7at2d0S/nNkJiDn+yfQzbLfO6+9CBf5y",
+      "content": {
+        "item": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "type": "note",
+          "title": "Ghi chú",
+          "fields": [
+            {
+              "key": "content",
+              "value": "Dòng 1\nDòng 2",
+              "secret": true,
+              "kind": "multiline"
+            }
+          ],
+          "group": "",
+          "favorite": false,
+          "pwHistory": [],
+          "createdAt": "2026-11-03T08:00:00.000Z",
+          "updatedAt": "2026-11-03T08:00:00.000Z",
+          "deletedAt": "2026-11-20T08:00:00.000Z",
+          "hlc": "1793000000001:2:devB"
+        }
+      }
+    },
+    {
+      "id": "meta",
+      "blobB64": "FZ/YExFaYPcKMUJnMRVCLstH84qBO3Bt7gjfzC74hLAG51gtEwCEpG2y0wabnrlI1CKZr2n6GsFfGuDdqM3Vaza2vJCIgRM1RmiOLfRDxiwH74LkLEMxVId1LsDWIfGlC37QqZWgOBIHhVZ7E+6Ldr5HBqGrri4Nk4NnGsnR5K1VmwFg/raNpuwU8c5wLCTC48Jdf3sFkrEGGnyxSaPdGxlXsC/kjcFg5uTl5hwptWOw3lG+v72vV9rbLhZL7izhzTWc5J/W/PqPEfA0JjGEC0Tqz5AuONUgsPd2ApcpTrULLiv9mwIrlO7VMwKVkaXH7F7Pnup2lvd4C8tboljeoZl6iMz10AB2+RWjeFI0Z/zaeccnYWZkn0z42Kmn1v7Ke9heRVMM2ZAXPozD7GPhDciX8kjkFK0wcTdxILBppAvi47XRGHX+xT4RmMpYk+yK6GdTlF6xlZXgk+4VDJXMTJLRqAuGJjHxYAmN1nskC0By1yWM1cTv1OVDD+GNvYrQ2nqGEViOAXv1xEPgugDAuQ1uHjISKkuWkjx0bAmIIFIuAg3nBjvq0M46zpPCk5GGVA3daPKeei4zkPG0M6tz3BkTGB0+VNoxmii/tiKITiP0chYnKqik8Pkrbj7mVKu3iHS6FCwyPw46vtBtCEPb7XpH7ENct98UXMehjKYOGoYuktDyJy5YYoRXSjZGCLQbdaskBeYxfvT7DuFVMdjWL83cDbBvHLwq",
+      "content": {
+        "meta": {
+          "schema": 1,
+          "groups": [
+            "Cá nhân",
+            "Công việc"
+          ]
+        }
+      }
+    }
+  ]
+}

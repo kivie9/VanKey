@@ -4,13 +4,15 @@ import { bytesEqual, fromUtf8, randomBytes, utf8, wipe } from '../core/bytes.ts'
 import { aeadOpen, aeadSeal, hkdfSha256 } from '../core/crypto.ts';
 import { deriveAuthKey, deriveLegacyAuthKey, hasLegacyAuthKey } from '../core/auth.ts';
 import { VaultError } from '../core/errors.ts';
-import { decryptPayload, parseVault, unwrapWithPassphrase, unwrapWithRecovery } from '../core/vault.ts';
-import type { ParsedVault, VaultPayload } from '../core/vault.ts';
-import { ApiError, NetworkError, deviceName, getVault, login, logout, refresh } from './api.ts';
+import { openRecords } from '../core/records.ts';
+import { parseHeader, unwrapWithPassphrase, unwrapWithRecovery } from '../core/vault.ts';
+import type { VaultKeys, VaultPayload } from '../core/vault.ts';
+import { ApiError, NetworkError, deviceName, login, logout, refresh } from './api.ts';
 import type { Session } from './api.ts';
 import * as db from './db.ts';
 import type { Profile, StoredSession, StoredVault } from './db.ts';
 import { workerArgon2 } from './kdf.ts';
+import { pullVault } from './vault-sync.ts';
 import * as tabSession from './tab-session.ts';
 
 export type Phase = 'loading' | 'login' | 'locked' | 'unlocked';
@@ -149,7 +151,14 @@ async function accessToken(): Promise<string | null> {
 // ---------- Vòng đời ----------
 
 export async function init(): Promise<void> {
-  const [vault, profile] = await Promise.all([db.get<StoredVault>('vault'), db.get<Profile>('profile')]);
+  let [vault, profile] = await Promise.all([db.get<StoredVault>('vault'), db.get<Profile>('profile')]);
+  if (vault && vault.format !== 2) {
+    // Bản cất kiểu cũ (cả kho một file) không dùng được nữa: đăng nhập lại để tải kho.
+    await tabSession.clear();
+    await db.del('vault');
+    await db.del('session');
+    vault = undefined;
+  }
   set({ username: profile?.username ?? '', syncedAt: vault?.syncedAt ?? 0 });
   addEventListener('online', () => set({ online: true }));
   addEventListener('offline', () => set({ online: false }));
@@ -164,11 +173,10 @@ async function restoreTab(vault: StoredVault): Promise<boolean> {
   const r = await tabSession.restore();
   if (!r) return false;
   try {
-    const parsed = parseVault(vault.bytes);
-    if (parsed.vaultId !== r.vaultId) throw new Error('khác kho');
-    const payload = decryptPayload(parsed, r.vaultKey);
+    if (vault.vaultId !== r.vaultId) throw new Error('khác kho');
+    const payload = await openStored(r.vaultKey, vault);
     vaultKey = r.vaultKey;
-    vaultId = parsed.vaultId;
+    vaultId = vault.vaultId;
     verifiedAt = r.verifiedAt;
     set({ phase: 'unlocked', payload });
     touch();
@@ -192,14 +200,14 @@ export async function signIn(username: string, password: string): Promise<void> 
       if (!(e instanceof ApiError && e.status === 401 && hasLegacyAuthKey(password))) throw e;
       s = await login(name, await deriveLegacyAuthKey(name, password, workerArgon2), deviceName());
     }
-    const r = await getVault(s.accessToken);
-    if (r.status !== 'ok') {
+    const pulled = await pullVault(s.accessToken);
+    if (!pulled) {
       await logout(s.accessToken).catch(() => {});
       set({ busy: false, error: 'Tài khoản này chưa có kho trên máy chủ. Hãy bật đồng bộ Cloudflare trong app trước.' });
       return;
     }
-    parseVault(r.bytes); // file hỏng thì dừng ở đây, không lưu
-    await db.put('vault', { bytes: r.bytes, etag: r.etag, syncedAt: Date.now() } satisfies StoredVault);
+    parseHeader(pulled.vault.header); // header hỏng thì dừng ở đây, không lưu
+    await db.put('vault', pulled.vault satisfies StoredVault);
     await db.put('profile', { username: name } satisfies Profile);
     void db.requestPersist();
     pendingTokens = tokensFrom(s);
@@ -215,14 +223,15 @@ export async function signIn(username: string, password: string): Promise<void> 
   }
 }
 
-async function openLocal(unwrap: (p: ParsedVault) => Promise<Uint8Array>): Promise<void> {
+const openStored = (key: Uint8Array, v: StoredVault) => openRecords(key, v.vaultId, v.keyEpoch, v.records);
+
+async function openLocal(unwrap: (p: VaultKeys) => Promise<Uint8Array>): Promise<void> {
   const v = await db.get<StoredVault>('vault');
   if (!v) throw new VaultError('corrupt', 'Không thấy kho trên máy');
-  const parsed = parseVault(v.bytes);
-  const key = await unwrap(parsed);
-  const payload = decryptPayload(parsed, key);
+  const key = await unwrap(parseHeader(v.header));
+  const payload = await openStored(key, v);
   vaultKey = key;
-  vaultId = parsed.vaultId;
+  vaultId = v.vaultId;
   verifiedAt = Date.now();
   await tabSession.save(key, vaultId, Date.now() + IDLE_LOCK_MS, verifiedAt).catch(() => {});
   if (pendingTokens) {
@@ -267,31 +276,31 @@ export async function sync(password?: string): Promise<void> {
       return;
     }
     const local = await db.get<StoredVault>('vault');
-    const r = await getVault(token, local?.etag);
-    if (r.status === 'ok') {
-      const parsed = parseVault(r.bytes);
+    const pulled = await pullVault(token, local);
+    if (pulled?.changed) {
+      const next = pulled.vault;
       let payload: VaultPayload;
       try {
-        payload = decryptPayload(parsed, vaultKey);
+        payload = await openStored(vaultKey, next);
       } catch (e) {
         if (!(e instanceof VaultError && e.code === 'auth')) throw e;
         if (!password) {
           set({ notice: 'Kho trên máy chủ đã đổi khóa. Khóa rồi mở lại bằng mật khẩu để tải bản mới.' });
           return;
         }
-        const key = await unwrapWithPassphrase(parsed, password, workerArgon2);
-        payload = decryptPayload(parsed, key);
+        const key = await unwrapWithPassphrase(parseHeader(next.header), password, workerArgon2);
+        payload = await openStored(key, next);
         const old = await unsealTokens();
         wipe(vaultKey);
         vaultKey = key;
-        vaultId = parsed.vaultId;
+        vaultId = next.vaultId;
         if (old) await sealTokens(old);
         await tabSession.save(key, vaultId, Date.now() + IDLE_LOCK_MS, verifiedAt).catch(() => {});
       }
-      await db.put('vault', { bytes: r.bytes, etag: r.etag, syncedAt: Date.now() } satisfies StoredVault);
+      await db.put('vault', next);
       if (state.phase === 'unlocked') set({ payload });
-    } else if (local) {
-      await db.put('vault', { ...local, syncedAt: Date.now() });
+    } else if (pulled) {
+      await db.put('vault', pulled.vault);
     }
     set({ syncedAt: Date.now(), signedOut: false, unreachable: false });
   } catch (e) {
@@ -386,7 +395,7 @@ export async function submitVerify(secret: string): Promise<void> {
   try {
     const v = await db.get<StoredVault>('vault');
     if (!v) throw new VaultError('corrupt', 'Không thấy kho trên máy');
-    const parsed = parseVault(v.bytes);
+    const parsed = parseHeader(v.header);
     try {
       key = await unwrapWithPassphrase(parsed, secret, workerArgon2);
     } catch (e) {

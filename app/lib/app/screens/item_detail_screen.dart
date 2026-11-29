@@ -9,6 +9,7 @@ import '../labels.dart';
 import '../theme.dart';
 import '../vault_controller.dart';
 import '../widgets/common.dart';
+import '../widgets/reauth.dart';
 import '../widgets/ui.dart';
 import '../widgets/form_layout.dart';
 import 'item_editor_screen.dart';
@@ -44,6 +45,24 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     });
   }
 
+  /// Xác thực lại rồi mới làm. [action] nhận bản mới nhất của mục: đồng bộ có thể đã đổi nó trong lúc chờ.
+  Future<void> _guarded(void Function(Item item) action) async {
+    if (!await ensureVerified(context, widget.controller) || !mounted) return;
+    final item = widget.controller.data.byId(widget.itemId);
+    if (item != null && !item.inTrash) action(item);
+  }
+
+  void _toggleReveal(int index) {
+    if (_revealed.contains(index)) {
+      setState(() => _revealed.remove(index));
+      return;
+    }
+    _guarded((_) {
+      setState(() => _revealed.add(index));
+      _armAutoHide();
+    });
+  }
+
   @override
   void dispose() {
     _hideTimer?.cancel();
@@ -73,14 +92,14 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 IconButton(
                   tooltip: tr('Hiện mã QR'),
                   icon: const Icon(Icons.qr_code_2),
-                  onPressed: () => pushPage(context, QrShowScreen.forItem(item)),
+                  onPressed: () => _guarded((fresh) => pushPage(context, QrShowScreen.forItem(fresh))),
                 ),
               IconButton(
                 tooltip: tr('Sửa'),
                 icon: const Icon(Icons.edit_outlined),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => ItemEditorScreen(controller: c, existing: item)),
-                ),
+                onPressed: () => _guarded((fresh) => Navigator.of(context).push(
+                  MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => ItemEditorScreen(controller: c, existing: fresh)),
+                )),
               ),
               IconButton(
                 tooltip: tr('Xóa vào thùng rác'),
@@ -94,8 +113,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     danger: true,
                   );
                   if (!ok || !context.mounted) return;
+                  if (!await ensureVerified(context, c) || !context.mounted) return;
                   final messenger = ScaffoldMessenger.of(context);
-                  c.trash(item);
+                  c.trash(c.data.byId(item.id) ?? item);
                   Navigator.of(context).pop();
                   showUndoSnack(
                     messenger,
@@ -150,7 +170,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                   ),
                   const SizedBox(height: Gap.md),
                 ],
-                if (shown.isNotEmpty) SectionCard(children: [for (final i in shown) _fieldRow(item.fields[i], i, plain: item.typeName == ItemType.note.name && item.fields[i].key == 'content')]),
+                if (shown.isNotEmpty) SectionCard(children: [for (final i in shown) _fieldRow(item.fields[i], i)]),
                 if (item.pwHistory.isNotEmpty) ...[const SizedBox(height: Gap.md), _history(item)],
                 if (shown.isEmpty && !hasTotp)
                   Padding(padding: const EdgeInsets.all(Gap.xl), child: Center(child: Text(tr('Mục này chưa có thông tin nào.'), style: text.bodyMedium?.copyWith(color: colors.muted)))),
@@ -178,14 +198,16 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                   IconButton(
                     tooltip: tr('Hiện/ẩn'),
                     icon: Icon(_revealed.contains(Mask.historyRevealBase + n) ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-                    onPressed: () {
-                      final show = !_revealed.contains(Mask.historyRevealBase + n);
-                      setState(() => show ? _revealed.add(Mask.historyRevealBase + n) : _revealed.remove(Mask.historyRevealBase + n));
-                      if (show) _armAutoHide();
-                    },
+                    onPressed: () => _toggleReveal(Mask.historyRevealBase + n),
                   ),
-                  IconButton(tooltip: tr('Chép'), icon: const Icon(Icons.copy_rounded), onPressed: () => copyText(context, item.pwHistory[n].value, what: tr('Đã chép mật khẩu cũ'))),
-                  IconButton(tooltip: tr('Dùng lại'), icon: const Icon(Icons.history), onPressed: () => widget.controller.changePassword(item, item.pwHistory[n].value)),
+                  IconButton(tooltip: tr('Chép'), icon: const Icon(Icons.copy_rounded), onPressed: () {
+                    final old = item.pwHistory[n].value;
+                    _guarded((_) => copyText(context, old, what: tr('Đã chép mật khẩu cũ')));
+                  }),
+                  IconButton(tooltip: tr('Dùng lại'), icon: const Icon(Icons.history), onPressed: () {
+                    final old = item.pwHistory[n].value;
+                    _guarded((fresh) => widget.controller.changePassword(fresh, old));
+                  }),
                 ]),
               ),
             ],
@@ -193,9 +215,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         ),
       );
 
-  /// [plain]: trường không cần che (ví dụ nội dung ghi chú ngắn) nên hiện luôn, không có nút mắt.
-  Widget _fieldRow(Field f, int index, {bool plain = false}) {
-    final secret = f.secret && !plain;
+  Widget _fieldRow(Field f, int index) {
+    final secret = f.secret;
     final hidden = secret && !_revealed.contains(index);
     final text = Theme.of(context).textTheme;
     final colors = AppColors.of(context);
@@ -213,16 +234,16 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
           IconButton(
             tooltip: hidden ? tr('Hiện') : tr('Ẩn'),
             icon: Icon(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-            onPressed: () {
-              setState(() => hidden ? _revealed.add(index) : _revealed.remove(index));
-              if (hidden) _armAutoHide();
-            },
+            onPressed: () => _toggleReveal(index),
           ),
         if (f.kind == 'url' || f.key == 'url') IconButton(tooltip: tr('Mở link'), icon: const Icon(Icons.open_in_new_rounded), onPressed: () => openExternalUrl(context, widget.controller, f.value)),
         IconButton(
           tooltip: tr('Chép'),
           icon: const Icon(Icons.copy_rounded),
-          onPressed: () => copyText(context, f.value, what: tr('Đã chép {p0}', {'p0': L.field(f).toLowerCase()})),
+          onPressed: () {
+            void copy() => copyText(context, f.value, what: tr('Đã chép {p0}', {'p0': L.field(f).toLowerCase()}));
+            secret ? _guarded((_) => copy()) : copy();
+          },
         ),
       ]),
     );
@@ -244,6 +265,7 @@ class _Tag extends StatelessWidget {
       color: onTap == null ? c.field : c.accentSoft,
       shape: const StadiumBorder(),
       child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
         customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Padding(

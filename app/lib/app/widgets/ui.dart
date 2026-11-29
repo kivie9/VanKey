@@ -83,6 +83,7 @@ class SectionHeader extends StatelessWidget {
     final c = AppColors.of(context);
     final t = Theme.of(context).textTheme;
     return InkWell(
+      mouseCursor: WidgetStateMouseCursor.clickable,
       onTap: onTap,
       child: Padding(
         padding: padding,

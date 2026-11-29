@@ -31,11 +31,47 @@ export interface Device {
   rotatedAt?: number;
 }
 
-export interface VaultRow {
+/** Thông tin chung của một kho: header (khe khóa đã bọc) và bộ đếm thay đổi. Không có dữ liệu mục. */
+export interface VaultMeta {
   userId: string;
-  version: number;
+  vaultId: string;
+  /** JSON header của file `.vkv`. */
+  header: string;
+  headerVersion: number;
+  /** Tăng khi đổi vault key; ghi kèm số cũ thì bị từ chối. */
+  keyEpoch: number;
+  /** Số thứ tự của lần ghi gần nhất. */
+  seq: number;
+}
+
+/** Một mục đã mã hóa. Máy chủ không biết bên trong là mục, dấu xóa hay danh sách nhóm. */
+export interface VaultRecord {
+  id: string;
+  rev: number;
+  seq: number;
   blob: Uint8Array;
-  updatedAt: number;
+}
+
+export interface RecordChange {
+  id: string;
+  /** 0 = chỉ tạo mới; số khác = chỉ ghi khi dòng đang ở đúng phiên bản đó. */
+  expectedRev: number;
+  blob: Uint8Array;
+}
+
+/** `ok`: `rev` là phiên bản mới. Xung đột: `rev` là phiên bản hiện có (0 nếu không có dòng). */
+export interface WriteResult {
+  id: string;
+  ok: boolean;
+  rev: number;
+}
+
+export interface Usage {
+  count: number;
+  bytes: number;
+  /** Số dòng và số byte hiện có của các id được hỏi (sẽ bị thay). */
+  matched: number;
+  matchedBytes: number;
 }
 
 export interface Attempt {
@@ -43,8 +79,6 @@ export interface Attempt {
   /** Giây UNIX; 0 nếu không bị khóa. */
   lockedUntil: number;
 }
-
-export type PutResult = { ok: true; version: number } | { ok: false; current: number | null };
 
 export interface Store {
   userByUsername(username: string): Promise<User | null>;
@@ -67,11 +101,20 @@ export interface Store {
   /** Gỡ mọi thiết bị của tài khoản trừ `keepId`. */
   revokeDevicesExcept(userId: string, keepId: string): Promise<void>;
 
-  getVault(userId: string): Promise<VaultRow | null>;
+  getVaultMeta(userId: string): Promise<VaultMeta | null>;
+  /** Tạo kho (headerVersion 1, keyEpoch 1, seq 0). Trả về false nếu tài khoản đã có kho. */
+  createVaultMeta(userId: string, vaultId: string, header: string): Promise<boolean>;
+  /** Thay header, chỉ khi đang ở đúng `expectedVersion`. */
+  updateVaultHeader(userId: string, expectedVersion: number, header: string): Promise<boolean>;
+  /** Dung lượng đang dùng, kèm phần thuộc về các id sắp ghi. */
+  usage(userId: string, ids: string[]): Promise<Usage>;
+  /** Các dòng có `seq > since`, sắp theo `seq`, nhiều nhất `limit` dòng. */
+  changesSince(userId: string, since: number, limit: number): Promise<VaultRecord[]>;
   /**
-   * Ghi nguyên tử. `expected` = null nghĩa là "chỉ tạo mới", số nghĩa là "chỉ khi đang ở đúng phiên bản đó".
+   * Ghi nhiều dòng trong MỘT giao dịch; mỗi dòng tự thành công hoặc xung đột. Mỗi lần ghi lấy một `seq` mới,
+   * nên máy đang đọc thấy `seq` nào thì mọi `seq` nhỏ hơn đã nằm trong dữ liệu.
    */
-  putVault(userId: string, expected: number | null, blob: Uint8Array, now: number): Promise<PutResult>;
+  writeRecords(userId: string, keyEpoch: number, changes: RecordChange[], now: number): Promise<WriteResult[]>;
 
   getAttempt(key: string): Promise<Attempt>;
   /** Tăng số lần sai thêm 1 một cách nguyên tử (tạo dòng nếu chưa có) và trả về số lần sai mới. */

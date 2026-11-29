@@ -46,8 +46,9 @@ class _CloudflareLoginScreenState extends State<CloudflareLoginScreen> {
     super.initState();
     _url.text = widget.initialUrl ?? widget.controller.serverUrl;
     // Mã mời đã cấu hình chỉ dùng cho đúng máy chủ đó.
-    if (_url.text == widget.controller.serverUrl)
+    if (_url.text == widget.controller.serverUrl) {
       _registerCode.text = widget.controller.serverInviteCode;
+    }
     _user.text = widget.initialUsername ?? '';
   }
 
@@ -101,8 +102,9 @@ class _CloudflareLoginScreenState extends State<CloudflareLoginScreen> {
     });
     if (err == null && !widget.join) Navigator.of(context).pop();
     // Với join: controller đã chuyển sang màn chính, màn này tự bị thay thế.
-    if (err == null && widget.join && Navigator.of(context).canPop())
+    if (err == null && widget.join && Navigator.of(context).canPop()) {
       Navigator.of(context).popUntil((r) => r.isFirst);
+    }
   }
 
   Widget _field(
@@ -297,13 +299,15 @@ class _CloudflareDevicesScreenState extends State<CloudflareDevicesScreen> {
     if (ok != true) return;
     try {
       await widget.controller.revokeCloudflareDevice(d.id);
-      if (mounted)
+      if (mounted) {
         setState(() => _future = widget.controller.cloudflareDevices());
+      }
     } on Object catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(tr('Không gỡ được: {p0}', {'p0': e}))),
         );
+      }
     }
   }
 
@@ -313,15 +317,17 @@ class _CloudflareDevicesScreenState extends State<CloudflareDevicesScreen> {
     body: FutureBuilder<List<CloudflareDevice>>(
       future: _future,
       builder: (context, snap) {
-        if (snap.connectionState != ConnectionState.done)
+        if (snap.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
-        if (snap.hasError)
+        }
+        if (snap.hasError) {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(tr('Không tải được danh sách thiết bị.')),
             ),
           );
+        }
         final list = snap.data!;
         return ListView(
           padding: formPadding(

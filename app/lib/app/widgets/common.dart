@@ -16,8 +16,9 @@ import '../theme.dart';
 
 /// Chép vào clipboard rồi tự xóa sau 30 giây (chỉ khi clipboard vẫn còn đúng nội dung đó).
 Future<void> copyText(BuildContext context, String text, {String? what}) async {
-  if (!await PlatformBridge.copySensitive(text))
+  if (!await PlatformBridge.copySensitive(text)) {
     await Clipboard.setData(ClipboardData(text: text));
+  }
   if (context.mounted) {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
@@ -30,8 +31,9 @@ Future<void> copyText(BuildContext context, String text, {String? what}) async {
   }
   Timer(Timing.clipboardClear, () async {
     final cur = await Clipboard.getData(Clipboard.kTextPlain);
-    if (cur?.text == text)
+    if (cur?.text == text) {
       await Clipboard.setData(const ClipboardData(text: ''));
+    }
   });
 }
 

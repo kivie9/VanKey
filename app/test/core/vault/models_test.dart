@@ -90,8 +90,10 @@ void main() {
       );
       expect(onlySecret.subtitle, '');
 
+      // Ghi chú thường được làm dòng phụ; bật "Ghi chú bảo mật" thì không.
       final note = Item.create(type: ItemType.note, title: 'Ghi chú', clock: newClock(), values: {'content': 'bí mật'});
-      expect(note.subtitle, '');
+      expect(note.subtitle, 'bí mật');
+      expect(note.copyWith(fields: [for (final f in note.fields) f.copyWith(secret: true)]).subtitle, '');
     });
 
     test('sửa tạo HLC mới lớn hơn và cập nhật updatedAt', () {

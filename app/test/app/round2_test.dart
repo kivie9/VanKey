@@ -121,6 +121,8 @@ void main() {
 
       await tester.enterText(find.widgetWithText(TextField, 'Tên'), 'Router nhà');
       await tester.enterText(find.widgetWithText(TextField, 'Ghi chú'), 'Đổi pass mỗi quý\nCổng 8080');
+      await tester.tap(find.text('Ghi chú bảo mật'));
+      await tester.pump();
       await tester.tap(find.text('Lưu'));
       await tester.pump();
 

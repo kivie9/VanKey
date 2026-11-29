@@ -5,6 +5,7 @@ import '../crypto/kdf.dart';
 import '../crypto/keyslot.dart';
 import '../crypto/recovery_key.dart';
 import '../errors.dart';
+import 'record_codec.dart';
 import 'vault_file.dart';
 
 /// Phiên làm việc với một kho đã mở: giữ vault key trong bộ nhớ và cho phép lưu lại.
@@ -61,17 +62,7 @@ final class VaultSession {
   }) async {
     final file = VaultFileCodec.parse(fileBytes);
     final slots = _makeSlots(kdf, random);
-    Uint8List? key;
-    for (final s in file.header.slots.where((s) => s.type == KeySlotType.passphrase)) {
-      try {
-        key = await slots.unwrapWithPassphrase(s, file.header.vaultId, passphrase);
-        break;
-      } on AuthenticationFailedException {
-        continue;
-      }
-    }
-    if (key == null) throw const AuthenticationFailedException();
-    return _finishOpen(file, key, slots, random);
+    return _finishOpen(file, await _unwrapPassphrase(file.header, slots, passphrase), slots, random);
   }
 
   static Future<VaultSession> openWithRecoveryKey(
@@ -82,17 +73,52 @@ final class VaultSession {
   }) async {
     final file = VaultFileCodec.parse(fileBytes);
     final slots = _makeSlots(kdf, random);
-    Uint8List? key;
-    for (final s in file.header.slots.where((s) => s.type == KeySlotType.recovery)) {
+    return _finishOpen(file, await _unwrapRecovery(file.header, slots, recoveryKey), slots, random);
+  }
+
+  /// Mở từ **header** tải về từ máy chủ (đồng bộ theo từng mục). [payload] còn trống: gọi đồng bộ để lấy dữ liệu.
+  static Future<VaultSession> openHeaderWithPassphrase(
+    Map<String, dynamic> headerJson,
+    String passphrase, {
+    Kdf kdf = const Kdf(),
+    RandomSource? random,
+  }) async {
+    final header = VaultHeader.fromJson(headerJson);
+    final slots = _makeSlots(kdf, random);
+    return VaultSession._(header, await _unwrapPassphrase(header, slots, passphrase), <String, dynamic>{}, slots, random);
+  }
+
+  static Future<VaultSession> openHeaderWithRecoveryKey(
+    Map<String, dynamic> headerJson,
+    RecoveryKey recoveryKey, {
+    Kdf kdf = const Kdf(),
+    RandomSource? random,
+  }) async {
+    final header = VaultHeader.fromJson(headerJson);
+    final slots = _makeSlots(kdf, random);
+    return VaultSession._(header, await _unwrapRecovery(header, slots, recoveryKey), <String, dynamic>{}, slots, random);
+  }
+
+  static Future<Uint8List> _unwrapPassphrase(VaultHeader header, KeySlots slots, String passphrase) async {
+    for (final s in header.slots.where((s) => s.type == KeySlotType.passphrase)) {
       try {
-        key = await slots.unwrapWithRecovery(s, file.header.vaultId, recoveryKey);
-        break;
+        return await slots.unwrapWithPassphrase(s, header.vaultId, passphrase);
       } on AuthenticationFailedException {
         continue;
       }
     }
-    if (key == null) throw const AuthenticationFailedException();
-    return _finishOpen(file, key, slots, random);
+    throw const AuthenticationFailedException();
+  }
+
+  static Future<Uint8List> _unwrapRecovery(VaultHeader header, KeySlots slots, RecoveryKey recoveryKey) async {
+    for (final s in header.slots.where((s) => s.type == KeySlotType.recovery)) {
+      try {
+        return await slots.unwrapWithRecovery(s, header.vaultId, recoveryKey);
+      } on AuthenticationFailedException {
+        continue;
+      }
+    }
+    throw const AuthenticationFailedException();
   }
 
   /// Mở bằng vault key đã có sẵn (đã cất trong Keystore ở chế độ "Không tự khóa"): bỏ qua Argon2id nên mở gần như tức thì.
@@ -128,6 +154,36 @@ final class VaultSession {
     final file = VaultFileCodec.parse(fileBytes);
     if (file.header.vaultId != vaultId) throw const CorruptVaultException('bản trên máy chủ thuộc kho khác');
     return (file.header, await VaultFileCodec.decrypt(file, _vaultKey));
+  }
+
+  /// Mã hóa một bản ghi của đồng bộ theo từng mục.
+  Future<Uint8List> sealRecord(String recordId, Map<String, dynamic> content, int keyEpoch) async {
+    _ensureOpen();
+    return RecordCodec.seal(
+      recordKey: await RecordCodec.deriveKey(_vaultKey),
+      vaultId: vaultId,
+      recordId: recordId,
+      keyEpoch: keyEpoch,
+      content: content,
+      random: _random,
+    );
+  }
+
+  Future<Map<String, dynamic>> openRecord(String recordId, Uint8List blob, int keyEpoch) async {
+    _ensureOpen();
+    return RecordCodec.open(
+      recordKey: await RecordCodec.deriveKey(_vaultKey),
+      vaultId: vaultId,
+      recordId: recordId,
+      keyEpoch: keyEpoch,
+      blob: blob,
+    );
+  }
+
+  /// Mã hóa [data] thành một file kho mà **không** đổi [payload] hay `revision` của phiên.
+  Future<Uint8List> encryptSnapshot(Map<String, dynamic> data) async {
+    _ensureOpen();
+    return VaultFileCodec.encode(header: _header, vaultKey: _vaultKey, payload: data, random: _random);
   }
 
   /// Nhận các khe khóa từ bản từ xa nếu chúng mới hơn (đã đổi mật khẩu/mã khôi phục ở máy khác).

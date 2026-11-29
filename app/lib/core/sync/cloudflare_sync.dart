@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 
 import '../crypto/kdf.dart';
 import '../crypto/passphrase.dart';
+import 'record_sync.dart';
 import 'sync_provider.dart';
 
 /// Phiên đăng nhập vào máy chủ Cloudflare. Giữ refresh token: lưu ở nơi an toàn (Keystore), không lưu ra file thường.
@@ -92,6 +93,25 @@ final class CloudflareApiException implements Exception {
   String toString() => 'CloudflareApiException($status $code: $message)';
 }
 
+/// Luật cho header người dùng tự thêm khi dùng máy chủ riêng (ví dụ token của lớp chặn đứng trước máy chủ).
+abstract final class CustomHeaders {
+  static const maxCount = 20;
+
+  /// Header app tự đặt hoặc quyết định cách truyền dữ liệu: không cho ghi đè.
+  static const _reserved = {
+    'accept-encoding', 'authorization', 'connection', 'content-length', 'content-type',
+    'expect', 'host', 'if-match', 'if-none-match', 'transfer-encoding', 'upgrade',
+  };
+
+  static final _name = RegExp(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$");
+  static final _value = RegExp(r'^[\x20-\x7E]*$');
+
+  static bool nameAllowed(String name) => _name.hasMatch(name) && !_reserved.contains(name.toLowerCase());
+
+  /// Chỉ ký tự ASCII in được: chặn xuống dòng (chèn thêm header) và chữ có dấu mà HTTP không gửi được.
+  static bool valueAllowed(String value) => _value.hasMatch(value);
+}
+
 /// Gọi API máy chủ VanKey (xem `server/`).
 final class CloudflareApi {
   /// Chờ kết nối tối đa chừng này.
@@ -107,11 +127,13 @@ final class CloudflareApi {
   static const refreshMargin = Duration(seconds: 30);
 
   /// [fallbacks]: địa chỉ chính -> địa chỉ phụ của CÙNG một máy chủ (không kèm dấu / ở cuối).
-  CloudflareApi({HttpClient? client, this.fallbacks = const {}}) : _client = client ?? HttpClient()
+  /// [extraHeaders]: header người dùng thêm cho một địa chỉ máy chủ.
+  CloudflareApi({HttpClient? client, this.fallbacks = const {}, this.extraHeaders}) : _client = client ?? HttpClient()
     ..connectionTimeout = connectTimeout;
 
   final HttpClient _client;
   final Map<String, String> fallbacks;
+  final Map<String, String> Function(String baseUrl)? extraHeaders;
 
   /// Khóa đăng nhập dẫn xuất từ mật khẩu. Máy chủ chỉ thấy khóa này, không thấy mật khẩu; khóa mở kho dẫn xuất riêng
   /// (salt khác, ngẫu nhiên trong file kho) nên máy chủ không dùng khóa này mở được kho. Tham số cố định vì mọi thiết bị
@@ -170,6 +192,12 @@ final class CloudflareApi {
   }) async {
     try {
       final req = await _open(method, baseUrl, path);
+      final extra = extraHeaders?.call(baseUrl) ?? const <String, String>{};
+      if (extra.isNotEmpty) {
+        // Không đi theo chuyển hướng: header riêng (có thể là token) không được sang địa chỉ khác.
+        req.followRedirects = false;
+        extra.forEach(req.headers.set);
+      }
       if (token != null) req.headers.set('authorization', 'Bearer $token');
       headers.forEach(req.headers.set);
       if (json != null) {
@@ -269,7 +297,7 @@ final class CloudflareApi {
 }
 
 /// Đồng bộ qua máy chủ Cloudflare. Tự làm mới access token khi hết hạn; báo [SyncAuthException] khi phải đăng nhập lại.
-final class CloudflareSync implements SyncProvider {
+final class CloudflareSync implements RecordStore {
   CloudflareSync(this.api, CloudflareSession session, {this.onSession}) : _session = session;
 
   final CloudflareApi api;
@@ -361,22 +389,89 @@ final class CloudflareSync implements SyncProvider {
   /// Xóa hẳn tài khoản, kho trên máy chủ và mọi thiết bị. Không hoàn tác được.
   Future<void> deleteAccount(String authKey) => _account('DELETE', '/account', {'authKey': authKey});
 
-  @override
-  Future<RemoteBlob?> fetch() async {
-    final (status, body, headers) = await _authed((t) => api.send('GET', _session.baseUrl, '/vault', token: t));
-    if (status == 404) return null;
-    if (status != 200) throw SyncNetworkException('máy chủ trả về $status');
-    return RemoteBlob(body, headers.value('etag') ?? '');
+  Map<String, dynamic> _object(Uint8List body) {
+    try {
+      return jsonDecode(utf8.decode(body)) as Map<String, dynamic>;
+    } on Object {
+      throw const SyncNetworkException('máy chủ trả về dữ liệu không hợp lệ');
+    }
   }
 
-  @override
-  Future<String> upload(Uint8List bytes, {String? ifMatch}) async {
-    final cond = ifMatch == null ? {'if-none-match': '*'} : {'if-match': ifMatch};
-    final (status, body, headers) = await _authed((t) => api.send('PUT', _session.baseUrl, '/vault', token: t, bytes: bytes, headers: cond));
-    if (status == 200) return headers.value('etag') ?? '';
+  /// Lỗi chung của các lệnh về kho.
+  Never _vaultError(int status, Uint8List body) {
     if (status == 409) throw const SyncConflictException();
     if (status == 413) throw const SyncNetworkException('kho quá lớn so với giới hạn của máy chủ');
     if (status >= 500) throw SyncNetworkException('máy chủ lỗi ($status)');
-    throw SyncNetworkException('máy chủ từ chối ($status): ${utf8.decode(body, allowMalformed: true)}');
+    // 404 ở đây (không phải "chưa có kho") thường là máy chủ chưa được cập nhật.
+    if (status == 404) throw const SyncNetworkException('máy chủ chưa hỗ trợ kiểu đồng bộ này, cần cập nhật máy chủ');
+    throw SyncNetworkException('máy chủ từ chối ($status): ${_apiMessage(body)}');
+  }
+
+  static String _apiMessage(Uint8List body) {
+    try {
+      return '${(jsonDecode(utf8.decode(body)) as Map<String, dynamic>)['message']}';
+    } on Object {
+      return utf8.decode(body, allowMalformed: true);
+    }
+  }
+
+  @override
+  Future<RemoteVaultInfo?> fetchVault() async {
+    final (status, body, _) = await _authed((t) => api.send('GET', _session.baseUrl, '/v2/vault', token: t));
+    if (status == 404 && _object(body)['error'] == 'no_vault') return null;
+    if (status != 200) _vaultError(status, body);
+    final j = _object(body);
+    return RemoteVaultInfo(
+      vaultId: j['vaultId'] as String,
+      header: j['header'] as Map<String, dynamic>,
+      headerVersion: j['headerVersion'] as int,
+      keyEpoch: j['keyEpoch'] as int,
+      seq: j['seq'] as int,
+    );
+  }
+
+  @override
+  Future<void> createVault(Map<String, dynamic> header) async {
+    final (status, body, _) = await _authed((t) => api.send('POST', _session.baseUrl, '/v2/vault', token: t, json: {'header': header}));
+    if (status != 200) _vaultError(status, body);
+  }
+
+  @override
+  Future<void> updateHeader(Map<String, dynamic> header, int expectedVersion) async {
+    final (status, body, _) = await _authed(
+      (t) => api.send('PUT', _session.baseUrl, '/v2/vault/header', token: t, json: {'header': header}, headers: {'if-match': '"h$expectedVersion"'}),
+    );
+    if (status != 200) _vaultError(status, body);
+  }
+
+  @override
+  Future<RecordPage> changes(int since) async {
+    final (status, body, _) = await _authed((t) => api.send('GET', _session.baseUrl, '/v2/changes?since=$since', token: t));
+    if (status != 200) _vaultError(status, body);
+    final j = _object(body);
+    return RecordPage(
+      records: [
+        for (final r in (j['records'] as List).cast<Map<String, dynamic>>())
+          RemoteRecord(id: r['id'] as String, rev: r['rev'] as int, seq: r['seq'] as int, blob: base64.decode(r['blob'] as String)),
+      ],
+      next: j['next'] as int,
+      more: j['more'] == true,
+    );
+  }
+
+  @override
+  Future<List<RecordResult>> push(int keyEpoch, List<RecordChange> changes) async {
+    final (status, body, _) = await _authed(
+      (t) => api.send('POST', _session.baseUrl, '/v2/records', token: t, json: {
+        'keyEpoch': keyEpoch,
+        'changes': [for (final c in changes) {'id': c.id, 'expectedRev': c.expectedRev, 'blob': base64.encode(c.blob)}],
+      }),
+    );
+    // 409 ở đây là kho đã đổi khóa: tải lại thông tin kho rồi thử lại.
+    if (status != 200) _vaultError(status, body);
+    return [
+      for (final r in (_object(body)['results'] as List).cast<Map<String, dynamic>>())
+        RecordResult(id: r['id'] as String, ok: r['ok'] == true, rev: r['rev'] as int),
+    ];
   }
 }

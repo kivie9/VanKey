@@ -1,6 +1,6 @@
-import type { Device, Store, User } from './store.ts';
+import type { Device, RecordChange, Store, User } from './store.ts';
 import { signAccess, verifyAccess } from './tokens.ts';
-import { fromBase64, pbkdf2, randomBytes, randomId, sha256, timingSafeEqual, toB64url, toHex, utf8 } from './util.ts';
+import { fromBase64, pbkdf2, randomBytes, randomId, sha256, timingSafeEqual, toB64url, toBase64, toHex, utf8 } from './util.ts';
 
 export interface Config {
   /** Bí mật ký access token (chuỗi ngẫu nhiên dài, đặt bằng `wrangler secret`). */
@@ -29,7 +29,18 @@ export const REFRESH_TTL = 90 * 24 * 3600;
  * coi là lộ token và gỡ thiết bị.
  */
 export const REFRESH_REUSE_GRACE = 60;
-export const MAX_VAULT_BYTES = 1_500_000; // dưới giới hạn ~2 MB mỗi dòng của D1
+// Giới hạn của đồng bộ theo từng mục.
+export const MAX_HEADER_BYTES = 64 * 1024;
+export const MAX_RECORD_BYTES = 256 * 1024;
+/** Mỗi thay đổi tốn 2 câu lệnh D1; D1 giới hạn số truy vấn cho mỗi yêu cầu. */
+export const MAX_CHANGES = 20;
+export const MAX_CHANGES_BYTES = 2 * 1024 * 1024;
+export const MAX_RECORDS = 5000;
+export const MAX_ACCOUNT_BYTES = 10 * 1024 * 1024; // đăng ký mở: chặn một tài khoản chiếm hết dung lượng
+export const PAGE_RECORDS = 100;
+export const PAGE_BYTES = 2 * 1024 * 1024; // một trang dừng sớm khi đã đủ chừng này byte
+const MIN_RECORD_BYTES = 24 + 16 + 1; // nonce + tag + ít nhất 1 byte
+const RECORD_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 /** Phiên bản Điều khoản và Chính sách quyền riêng tư hiện hành. Đổi khi nội dung thay đổi; app phải gửi đúng số này khi đăng ký. */
 export const TERMS_VERSION = '2026-11-27';
 export const DEFAULT_MAX_USERS = 200;
@@ -87,11 +98,11 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
 
 const err = (status: number, code: string, message: string, extra: Record<string, unknown> = {}) => json(status, { error: code, message, ...extra });
 
-async function readJson(req: Request): Promise<Record<string, unknown> | null> {
+async function readJson(req: Request, maxBytes = MAX_JSON_BYTES): Promise<Record<string, unknown> | null> {
   // Từ chối sớm theo content-length, không đọc cả thân yêu cầu lớn vào bộ nhớ.
-  if (Number(req.headers.get('content-length') ?? '0') > MAX_JSON_BYTES) return null;
+  if (Number(req.headers.get('content-length') ?? '0') > maxBytes) return null;
   const buf = new Uint8Array(await req.arrayBuffer());
-  if (buf.length > MAX_JSON_BYTES) return null;
+  if (buf.length > maxBytes) return null;
   try {
     const v = JSON.parse(new TextDecoder().decode(buf));
     return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
@@ -101,6 +112,16 @@ async function readJson(req: Request): Promise<Record<string, unknown> | null> {
 }
 
 const str = (v: unknown, max = 200): string | null => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : null);
+
+/** Header kho gửi lên: đối tượng có `vaultId` và `keyslots`, đủ nhỏ. Trả về chuỗi JSON để lưu, null nếu sai. */
+function parseHeader(v: unknown): { vaultId: string; json: string } | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const h = v as Record<string, unknown>;
+  const vaultId = str(h.vaultId, 64);
+  if (!vaultId || !RECORD_ID_RE.test(vaultId) || !Array.isArray(h.keyslots) || h.keyslots.length === 0) return null;
+  const json = JSON.stringify(h);
+  return utf8(json).length <= MAX_HEADER_BYTES ? { vaultId, json } : null;
+}
 
 /** authKey dạng base64 của đúng 32 byte; null nếu sai. */
 function parseKey(v: unknown): Uint8Array | null {
@@ -326,6 +347,108 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
     return issueSession(user, device.name, device);
   }
 
+  // ---------- Kho (đồng bộ theo từng mục, docs/technical/sync-v2.md) ----------
+
+  const noVault = () => err(404, 'no_vault', 'Chưa có kho trên máy chủ');
+
+  async function vaultRoutes(req: Request, url: URL, path: string, m: string, user: User): Promise<Response | null> {
+    if (path === '/v2/vault' && m === 'GET') {
+      const v = await store.getVaultMeta(user.id);
+      if (!v) return noVault();
+      return json(200, { vaultId: v.vaultId, header: JSON.parse(v.header), headerVersion: v.headerVersion, keyEpoch: v.keyEpoch, seq: v.seq });
+    }
+
+    if (path === '/v2/vault' && m === 'POST') {
+      const body = await readJson(req, MAX_HEADER_BYTES + 1024);
+      const h = parseHeader(body?.header);
+      if (!h) return err(400, 'bad_request', 'Header kho không hợp lệ');
+      if (!(await store.createVaultMeta(user.id, h.vaultId, h.json))) return err(409, 'conflict', 'Tài khoản đã có kho');
+      return json(200, { headerVersion: 1, keyEpoch: 1, seq: 0 });
+    }
+
+    if (path === '/v2/vault/header' && m === 'PUT') {
+      const ifMatch = req.headers.get('if-match');
+      if (!ifMatch || !/^"h\d+"$/.test(ifMatch)) return err(428, 'precondition_required', 'Cần If-Match');
+      const body = await readJson(req, MAX_HEADER_BYTES + 1024);
+      const h = parseHeader(body?.header);
+      if (!h) return err(400, 'bad_request', 'Header kho không hợp lệ');
+      const v = await store.getVaultMeta(user.id);
+      if (!v) return noVault();
+      if (v.vaultId !== h.vaultId) return err(400, 'bad_request', 'Header thuộc kho khác');
+      const expected = Number(ifMatch.slice(2, -1));
+      if (!(await store.updateVaultHeader(user.id, expected, h.json))) return err(409, 'conflict', 'Header đã bị thay đổi ở nơi khác');
+      return json(200, { headerVersion: expected + 1 });
+    }
+
+    if (path === '/v2/changes' && m === 'GET') {
+      const since = Number(url.searchParams.get('since') ?? '0');
+      const asked = Number(url.searchParams.get('limit') ?? String(PAGE_RECORDS));
+      if (!Number.isSafeInteger(since) || since < 0 || !Number.isSafeInteger(asked) || asked < 1) return err(400, 'bad_request', 'since hoặc limit không hợp lệ');
+      const v = await store.getVaultMeta(user.id);
+      if (!v) return noVault();
+      const limit = Math.min(asked, PAGE_RECORDS);
+      // Lấy dư một dòng để biết còn trang sau không.
+      const rows = await store.changesSince(user.id, since, limit + 1);
+      const page: typeof rows = [];
+      let size = 0;
+      for (const r of rows.slice(0, limit)) {
+        if (page.length > 0 && size + r.blob.length > PAGE_BYTES) break;
+        page.push(r);
+        size += r.blob.length;
+      }
+      return json(200, {
+        records: page.map((r) => ({ id: r.id, rev: r.rev, seq: r.seq, blob: toBase64(r.blob) })),
+        next: page.length > 0 ? page[page.length - 1].seq : since,
+        more: page.length < rows.length,
+        headerVersion: v.headerVersion,
+        keyEpoch: v.keyEpoch,
+      });
+    }
+
+    if (path === '/v2/records' && m === 'POST') {
+      // base64 dài hơn dữ liệu khoảng 4/3, cộng phần JSON bao quanh.
+      const body = await readJson(req, Math.ceil((MAX_CHANGES_BYTES * 4) / 3) + 8 * 1024);
+      if (!body) return err(413, 'too_large', 'Yêu cầu quá lớn hoặc không phải JSON');
+      const keyEpoch = body.keyEpoch;
+      const list = body.changes;
+      if (!Number.isSafeInteger(keyEpoch) || !Array.isArray(list) || list.length === 0 || list.length > MAX_CHANGES) {
+        return err(400, 'bad_request', `Cần keyEpoch và từ 1 đến ${MAX_CHANGES} thay đổi`);
+      }
+      const changes: RecordChange[] = [];
+      const ids = new Set<string>();
+      let total = 0;
+      for (const c of list as (Record<string, unknown> | null)[]) {
+        const id = str(c?.id, 64);
+        const expectedRev = c?.expectedRev;
+        let blob: Uint8Array | null = null;
+        try {
+          blob = typeof c?.blob === 'string' ? fromBase64(c.blob) : null;
+        } catch {
+          blob = null;
+        }
+        if (!id || !RECORD_ID_RE.test(id) || ids.has(id) || !Number.isSafeInteger(expectedRev) || (expectedRev as number) < 0 || !blob || blob.length < MIN_RECORD_BYTES) {
+          return err(400, 'bad_request', 'Thay đổi không hợp lệ');
+        }
+        total += blob.length;
+        if (blob.length > MAX_RECORD_BYTES || total > MAX_CHANGES_BYTES) return err(413, 'too_large', 'Mục quá lớn');
+        ids.add(id);
+        changes.push({ id, expectedRev: expectedRev as number, blob });
+      }
+      const v = await store.getVaultMeta(user.id);
+      if (!v) return noVault();
+      if (v.keyEpoch !== keyEpoch) return err(409, 'key_epoch', 'Kho đã đổi khóa. Mở lại kho rồi đồng bộ.');
+      const used = await store.usage(user.id, [...ids]);
+      if (used.count - used.matched + changes.length > MAX_RECORDS || used.bytes - used.matchedBytes + total > MAX_ACCOUNT_BYTES) {
+        return err(413, 'quota', 'Kho vượt quá dung lượng cho phép trên máy chủ');
+      }
+      return json(200, { results: await store.writeRecords(user.id, v.keyEpoch, changes, now()) });
+    }
+
+    // Đường dẫn của kiểu đồng bộ cũ (cả kho một file). Không trả dữ liệu: app cũ sẽ tưởng đó là bản mới nhất.
+    if (path === '/vault') return err(426, 'upgrade_required', 'Máy chủ đã đổi cách đồng bộ. Hãy cập nhật VanKey.');
+    return null;
+  }
+
   return async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
@@ -342,7 +465,7 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
       if (path === '/auth/refresh' && m === 'POST') return await refresh(req);
 
       // Từ đây cần đăng nhập
-      if (path === '/auth/logout' || path === '/auth/password' || path === '/account' || path === '/devices' || path.startsWith('/devices/') || path === '/vault') {
+      if (path === '/auth/logout' || path === '/auth/password' || path === '/account' || path === '/devices' || path.startsWith('/devices/') || path === '/vault' || path.startsWith('/v2/')) {
         const a = await authenticate(req);
         if (a instanceof Response) return a;
         const { user, device } = a;
@@ -388,34 +511,8 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
           return new Response(null, { status: 204 });
         }
 
-        if (path === '/vault' && m === 'GET') {
-          const v = await store.getVault(user.id);
-          if (!v) return err(404, 'no_vault', 'Chưa có kho trên máy chủ');
-          const etag = `"v${v.version}"`;
-          if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: { etag } });
-          return new Response(v.blob as BufferSource, { status: 200, headers: { 'content-type': 'application/octet-stream', etag, 'cache-control': 'no-store' } });
-        }
-
-        if (path === '/vault' && m === 'PUT') {
-          const ifMatch = req.headers.get('if-match');
-          const ifNone = req.headers.get('if-none-match');
-          let expected: number | null;
-          if (ifNone === '*') expected = null;
-          else if (ifMatch && /^"v\d+"$/.test(ifMatch)) expected = Number(ifMatch.slice(2, -1));
-          else return err(428, 'precondition_required', 'Cần If-Match hoặc If-None-Match: *');
-
-          const len = Number(req.headers.get('content-length') ?? '0');
-          if (len > MAX_VAULT_BYTES) return err(413, 'too_large', 'Kho quá lớn');
-          const body = new Uint8Array(await req.arrayBuffer());
-          if (body.length > MAX_VAULT_BYTES) return err(413, 'too_large', 'Kho quá lớn');
-          if (body.length < 32) return err(400, 'bad_request', 'Nội dung quá ngắn');
-
-          const r = await store.putVault(user.id, expected, body, now());
-          if (!r.ok) {
-            return json(409, { error: 'conflict', message: 'Kho đã bị thay đổi ở nơi khác', version: r.current }, r.current === null ? {} : { etag: `"v${r.current}"` });
-          }
-          return json(200, { version: r.version }, { etag: `"v${r.version}"` });
-        }
+        const vault = await vaultRoutes(req, url, path, m, user);
+        if (vault) return vault;
       }
 
       return err(404, 'not_found', 'Không có đường dẫn này');

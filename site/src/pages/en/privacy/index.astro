@@ -28,10 +28,10 @@ import { en } from '../../../i18n/en';
     <li>A hash of your login key. The app never sends your password itself: the key is derived with Argon2id on your device, and the server adds a PBKDF2 hash before storing it.</li>
     <li>Signed-in devices: the device name (a default name if you do not set one), sign-in time, last-seen time, and a hash of the refresh token. The token itself is not stored.</li>
     <li>The version of the Terms and the time you agreed to them at sign-up.</li>
-    <li>The encrypted vault and its version number.</li>
+    <li>The encrypted vault: the wrapped keys, and one separately encrypted record per item, each with a random ID, a version number and the time it was written.</li>
     <li>Your IP address, as text, in the counters that limit brute-force attempts and sign-ups. IPv6 addresses are grouped by /64.</li>
   </ul>
-  <p>The server does <strong>not</strong> store your vault password, recovery key, 2FA codes, item names or vault contents. It still sees your username, IP address, sign-in and sync times, and the size of the vault.</p>
+  <p>The server does <strong>not</strong> store your vault password, recovery key, 2FA codes, item names or vault contents. It still sees your username, IP address, sign-in and sync times, the number of records, the padded size of each record, and which record changes when.</p>
 
   <h2>3. Third parties</h2>
   <ul>

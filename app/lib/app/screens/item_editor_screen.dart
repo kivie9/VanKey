@@ -77,7 +77,15 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
   int _reminderMonths = 0; // 0 = không nhắc
   final _custom = <_CustomRow>[];
 
+  /// "Ghi chú bảo mật": áp dụng cho ô Nội dung (loại Ghi chú) hoặc ô Ghi chú của loại khác.
+  bool _noteSecret = false;
+
+  /// Lúc mở màn sửa, ghi chú có đang ở chế độ bảo mật không: chỉ khi đó mới che sẵn.
+  bool _noteWasSecret = false;
+
   Item? get _old => widget.existing;
+
+  String get _noteKey => _type == ItemType.note ? 'content' : 'notes';
 
   @override
   void initState() {
@@ -91,11 +99,13 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
       _parsed = o.totp;
       _reminderMonths = o.reminder?.months ?? 0;
       _notes.text = o.valueOf('notes') ?? '';
+      _noteSecret = _noteWasSecret = o.fields.any((f) => f.key == _noteKey && f.secret);
       for (final f in o.fields) {
-        if (f.key == null)
+        if (f.key == null) {
           _custom.add(
             _CustomRow(label: f.label ?? '', value: f.value, secret: f.secret),
           );
+        }
       }
     }
     if (o == null && widget.startType != null) _type = widget.startType!;
@@ -175,6 +185,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
     final c = AppColors.of(context);
     final t = Theme.of(context).textTheme;
     return InkWell(
+      mouseCursor: WidgetStateMouseCursor.clickable,
       borderRadius: BorderRadius.circular(Radii.md),
       onTap: () => setState(() => _unlocked.add(key)),
       child: Container(
@@ -215,11 +226,19 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
     );
   }
 
-  /// Ghi chú của mục (ẩn mặc định như trường bí mật; trùng cách nhập/xuất đang dùng). Loại "Ghi chú" có ô Nội dung riêng.
+  Widget _noteSecretSwitch() => SwitchListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: Gap.sm),
+    title: Text(tr('Ghi chú bảo mật')),
+    subtitle: Text(tr('Che nội dung cho đến khi bấm hiện, và không tìm theo nội dung này.')),
+    value: _noteSecret,
+    onChanged: (v) => setState(() => _noteSecret = v),
+  );
+
+  /// Ghi chú của mục (trùng cách nhập/xuất đang dùng). Loại "Ghi chú" có ô Nội dung riêng.
   List<Field> _notesField() {
     final t = _notes.text.trim();
     if (t.isEmpty || _type == ItemType.note) return const [];
-    return [Field(key: 'notes', value: t, secret: true, kind: 'multiline')];
+    return [Field(key: 'notes', value: t, secret: _noteSecret, kind: 'multiline')];
   }
 
   /// Mục khác (không ở thùng rác) đã dùng đúng khóa 2FA này.
@@ -327,19 +346,21 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                 noticeDays: 7,
                 lastChangedAt: now,
               ));
+    List<Field> withNoteChoice(List<Field> fields) => [
+      for (final f in fields) _type == ItemType.note && f.key == 'content' ? f.copyWith(secret: _noteSecret) : f,
+    ];
     if (o == null) {
       c.rememberType(_type);
-      c.upsert(
-        Item.create(
-          type: _type,
-          title: title,
-          clock: c.clock,
-          values: values,
-          customFields: [...customs, ..._notesField()],
-          totp: totp,
-          group: _group.text.trim(),
-        ).copyWith(reminder: reminder()),
+      final created = Item.create(
+        type: _type,
+        title: title,
+        clock: c.clock,
+        values: values,
+        customFields: [...customs, ..._notesField()],
+        totp: totp,
+        group: _group.text.trim(),
       );
+      c.upsert(created.copyWith(fields: withNoteChoice(created.fields), reminder: reminder()));
     } else {
       var base = o;
       final newPw = values['password'];
@@ -371,7 +392,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
         base.edit(
           clock: c.clock,
           title: title,
-          fields: fields,
+          fields: withNoteChoice(fields),
           totp: totp,
           group: _group.text.trim(),
           reminder: reminder(),
@@ -425,6 +446,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
             const SizedBox(height: 12),
             // Thẻ ngay dưới tên: chọn nhanh, có logo chữ cái và màu của thẻ.
             InkWell(
+              mouseCursor: WidgetStateMouseCursor.clickable,
               borderRadius: BorderRadius.circular(Radii.md),
               onTap: () async {
                 final v = await pickGroup(
@@ -459,7 +481,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
             ),
             const SizedBox(height: 12),
             for (final t in templates) ...[
-              if (t.secret &&
+              if ((t.key == 'content' ? _noteWasSecret : t.secret) &&
                   t.kind == 'multiline' &&
                   _isLocked(t.key, _values[t.key]!))
                 _maskedBlock(t.key, L.fieldKey(t.key))
@@ -515,6 +537,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                 ),
               if (t.key == 'password' && _values[t.key]!.text.isNotEmpty)
                 StrengthMeter(PasswordStrength.estimate(_values[t.key]!.text)),
+              if (t.key == 'content') _noteSecretSwitch(),
               const SizedBox(height: 12),
             ],
             if (_type == ItemType.login ||
@@ -617,7 +640,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
             ),
             const SizedBox(height: 4),
             if (_type != ItemType.note) ...[
-              if (_isLocked('notes', _notes))
+              if (_noteWasSecret && _isLocked('notes', _notes))
                 _maskedBlock('notes', tr('Ghi chú'))
               else
                 TextField(
@@ -631,6 +654,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                     alignLabelWithHint: true,
                   ),
                 ),
+              _noteSecretSwitch(),
               const SizedBox(height: Gap.md),
             ],
             if (_error != null)
@@ -720,6 +744,7 @@ class _TypeTile extends StatelessWidget {
                 : BorderSide.none,
           ),
           child: InkWell(
+            mouseCursor: WidgetStateMouseCursor.clickable,
             customBorder: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(Radii.md),
             ),

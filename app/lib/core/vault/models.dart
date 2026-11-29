@@ -37,8 +37,8 @@ final class Field {
   final bool secret;
   final String kind;
 
-  Field copyWith({String? value}) =>
-      Field(key: key, label: label, value: value ?? this.value, secret: secret, kind: kind);
+  Field copyWith({String? value, bool? secret}) =>
+      Field(key: key, label: label, value: value ?? this.value, secret: secret ?? this.secret, kind: kind);
 
   Map<String, dynamic> toJson() => {
         if (key != null) 'key': key,
@@ -222,7 +222,8 @@ abstract final class ItemTemplates {
             FieldTemplate('password', secret: true),
             FieldTemplate('security'),
           ],
-        ItemType.note => const [FieldTemplate('content', secret: true, kind: 'multiline')],
+        // Ghi chú mặc định là ghi chú thường; người dùng tự bật "Ghi chú bảo mật" cho từng mục.
+        ItemType.note => const [FieldTemplate('content', kind: 'multiline')],
       };
 }
 
@@ -501,6 +502,17 @@ final class VaultData {
   final List<Item> items;
   final List<Tombstone> tombstones;
   final Map<String, dynamic> extra;
+
+  /// Cho [clock] "thấy" mọi phiên bản đang có, để lần sửa sau luôn mới hơn bản nó sửa, kể cả khi bản đó do
+  /// máy chạy giờ nhanh hơn tạo ra.
+  void observeVersions(HlcClock clock) {
+    for (final i in items) {
+      clock.observe(i.version);
+    }
+    for (final t in tombstones) {
+      clock.observe(t.version);
+    }
+  }
 
   Item? byId(String id) {
     for (final i in items) {

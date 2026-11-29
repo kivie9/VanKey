@@ -1,10 +1,11 @@
 {
   "name": "vankey-server",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "version": "0.1.0",
   "scripts": {
-    "test": "node --test test/server.test.ts test/d1.test.ts web/test/core.test.ts",
+    "test": "node --test test/server.test.ts test/d1.test.ts test/vault.test.ts web/test/core.test.ts",
     "build:web": "node web/build.mjs",
     "check:web": "tsc -p web",
     "dev:local": "node dev/serve.ts",

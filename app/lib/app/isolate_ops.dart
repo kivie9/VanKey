@@ -30,6 +30,13 @@ Future<VaultSession> isoOpenKey(Uint8List bytes, Uint8List key) =>
 Future<VaultSession> isoOpenRecovery(Uint8List bytes, RecoveryKey key) =>
     Isolate.run(() => VaultSession.openWithRecoveryKey(bytes, key));
 
+/// Mở kho từ header tải về từ máy chủ (dữ liệu còn trống, lấy bằng đồng bộ).
+Future<VaultSession> isoOpenHeaderPassphrase(Map<String, dynamic> header, String passphrase) =>
+    Isolate.run(() => VaultSession.openHeaderWithPassphrase(header, passphrase));
+
+Future<VaultSession> isoOpenHeaderRecovery(Map<String, dynamic> header, RecoveryKey key) =>
+    Isolate.run(() => VaultSession.openHeaderWithRecoveryKey(header, key));
+
 /// Đặt passphrase mới cho phiên (trả về bản phiên đã cập nhật; phiên cũ nên đóng).
 Future<VaultSession> isoRewrap(VaultSession session, String passphrase, Argon2Params params) => Isolate.run(() async {
       await session.changePassphrase(passphrase, params: params);

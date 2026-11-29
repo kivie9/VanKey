@@ -56,8 +56,9 @@ class _QrScanScreenState extends State<QrScanScreen> {
     try {
       final cams = await availableCameras();
       if (cams.isEmpty) {
-        if (mounted)
+        if (mounted) {
           setState(() => _camError = tr('Không tìm thấy camera trên máy này.'));
+        }
         return;
       }
       final c = CameraController(
@@ -77,13 +78,14 @@ class _QrScanScreenState extends State<QrScanScreen> {
         (_) => _scanFrame(),
       );
     } on Object catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _camError = tr(
             'Không mở được camera ({p0}). Kiểm tra camera không bị app khác dùng, hoặc chọn ảnh QR bên dưới.',
             {'p0': e.toString()},
           ),
         );
+      }
     }
   }
 
@@ -94,8 +96,9 @@ class _QrScanScreenState extends State<QrScanScreen> {
         _handled ||
         c == null ||
         !c.value.isInitialized ||
-        c.value.isTakingPicture)
+        c.value.isTakingPicture) {
       return;
+    }
     _busy = true;
     String? path;
     try {

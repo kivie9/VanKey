@@ -13,6 +13,7 @@ import 'screens/qr_show_screen.dart';
 import 'theme.dart';
 import 'vault_controller.dart';
 import 'widgets/common.dart';
+import 'widgets/reauth.dart';
 import 'widgets/ui.dart';
 
 /// Chỉ mở http(s). Link thiếu scheme ("github.com") được thêm https://.
@@ -49,6 +50,13 @@ Future<void> showItemActions(BuildContext context, VaultController c, Item item,
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
 
+  // Dùng context của navigator: dòng mục vừa nhấn có thể đã bị dựng lại trong lúc chờ xác thực.
+  Future<void> guarded(void Function(Item fresh) action) async {
+    if (!await ensureVerified(navigator.context, c) || !navigator.mounted) return;
+    final fresh = c.data.byId(item.id);
+    if (fresh != null && !fresh.inTrash) action(fresh);
+  }
+
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -73,12 +81,12 @@ Future<void> showItemActions(BuildContext context, VaultController c, Item item,
             if (onOpen != null) act(Icons.visibility_outlined, tr('Xem chi tiết'), onOpen),
             if (code != null) act(Icons.pin_outlined, tr('Chép mã 2FA'), () => copyText(context, code!, what: tr('Đã chép mã 2FA'))),
             if (user.isNotEmpty) act(Icons.person_outline, tr('Chép tên đăng nhập'), () => copyText(context, user, what: tr('Đã chép tên đăng nhập'))),
-            if (password.isNotEmpty) act(Icons.key_rounded, tr('Chép mật khẩu'), () => copyText(context, password, what: tr('Đã chép mật khẩu'))),
+            if (password.isNotEmpty) act(Icons.key_rounded, tr('Chép mật khẩu'), () => guarded((fresh) => copyText(navigator.context, fresh.password, what: tr('Đã chép mật khẩu')))),
             if (url.isNotEmpty) act(Icons.open_in_new_rounded, tr('Mở link'), () => openExternalUrl(context, c, url)),
             act(item.favorite ? Icons.star_border_rounded : Icons.star_rounded, item.favorite ? tr('Bỏ yêu thích') : tr('Yêu thích'), () => c.toggleFavorite(item)),
             act(Icons.label_outline, item.group.isEmpty ? tr('Gắn thẻ') : tr('Đổi thẻ'), () => assignGroup(navigator.context, c, item.id)),
-            act(Icons.edit_outlined,tr('Sửa'), () => navigator.push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => ItemEditorScreen(controller: c, existing: item)))),
-            if (code != null) act(Icons.qr_code_2, tr('Hiện mã QR'), () => navigator.push(MaterialPageRoute<void>(builder: (_) => QrShowScreen.forItem(item)))),
+            act(Icons.edit_outlined,tr('Sửa'), () => guarded((fresh) => navigator.push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => ItemEditorScreen(controller: c, existing: fresh))))),
+            if (code != null) act(Icons.qr_code_2, tr('Hiện mã QR'), () => guarded((fresh) => navigator.push(MaterialPageRoute<void>(builder: (_) => QrShowScreen.forItem(fresh))))),
             act(Icons.delete_outline_rounded, tr('Xóa vào thùng rác'), () async {
               final ok = await confirmDialog(
                 context,
@@ -87,8 +95,9 @@ Future<void> showItemActions(BuildContext context, VaultController c, Item item,
                 confirmLabel: tr('Chuyển vào thùng rác'),
                 danger: true,
               );
-              if (!ok) return;
-              c.trash(item);
+              if (!ok || !navigator.mounted) return;
+              if (!await ensureVerified(navigator.context, c)) return;
+              c.trash(c.data.byId(item.id) ?? item);
               showUndoSnack(messenger, SnackBar(
                 content: Text(tr('Đã chuyển "{p0}" vào thùng rác', {'p0': item.title})),
                 action: SnackBarAction(label: tr('Hoàn tác'), onPressed: () => c.restore(c.data.byId(item.id)!)),

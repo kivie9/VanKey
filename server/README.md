@@ -17,7 +17,8 @@ Runs for free on Cloudflare's free plan. One server can serve many users (200 ac
 - **Detecting a leaked token:** if an old refresh token (already replaced) is used **more than 60 seconds** later, the server removes that device and the real device must sign in again. During the first 60 seconds, a just-replaced token is still issued once more (migration `0006`): this covers a device that resends because a network response was lost, or two parallel refresh requests, so the user is not signed out.
 - After 5 consecutive failed sign-ins (or wrong invite codes) from one IP, the IP is locked with increasing delays (30 seconds, doubling each time, up to 15 minutes); IPv6 is grouped by /64. Per-account limits are higher (20 attempts), but an account lock lasts at most 1 minute. Counters are updated atomically, non-existent usernames do not create new database rows, and old rows are cleaned up.
 - **A real IP is required:** the server takes the IP from the `cf-connecting-ip` header. If the header is missing, registration, sign-in and password change return a 500 `misconfigured` error instead of putting everyone into one shared lock. On Cloudflare this header is always present. If you run the server behind another proxy, that proxy must set this header (and only from the outside, so clients cannot send it themselves). The local test server `dev/serve.ts` takes the IP from the socket.
-- Vault writes use `If-Match`: if another device has written first, the server returns 409 and the app merges and retries automatically.
+- **Per-item sync** (`/v2`, see [sync-v2.md](../docs/technical/sync-v2.md)): every item is its own encrypted row. Devices download only the rows changed since their last sync, and a row is written only if the device knows its current revision. If another device wrote first, that row reports a conflict and the app merges and retries.
+- **Upgrading from the whole-file sync:** migration `0008` creates the new tables and **drops the old `vaults` table**. Signed-in devices upload their local vault again at their next sync. The old `/vault` path answers 426, so update every app before relying on sync.
 
 ## Web app (read-only)
 
@@ -121,7 +122,7 @@ The old version signed in with email and an `ALLOWED_EMAILS` list. Migration `00
 
 ## Known limitations
 
-- D1 limits each row to about 2 MB, so a vault can be at most 1.5 MB (a few thousand items). Beyond that, the server returns 413; the future solution is R2.
+- Per account: at most 5,000 records and 10 MB in total; 256 KB per record. Beyond that, the server returns 413. Each write request carries at most 20 records, to stay within D1's per-request query limit.
 - Rate limits are stored in D1 (per IP and per account); Cloudflare's rate limiting feature is not used. On the `workers.dev` domain, WAF rules are not available.
 - Because registration is open, strangers can create accounts until `MAX_USERS` is reached. To block it completely, set `REGISTER_CODE`.
 - The D1 part has been checked with real SQLite and the actual migration files, but has not yet been run on Cloudflare's real D1 with this open-registration version.

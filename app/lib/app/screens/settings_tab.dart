@@ -6,16 +6,21 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:simple_icons/simple_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/import_export/exporters.dart';
 import '../constants.dart';
 import '../i18n.dart';
+import '../legal.dart';
 import '../widgets/common.dart';
 import '../theme.dart';
 import '../update_check.dart';
 import '../widgets/form_layout.dart';
+import '../widgets/reauth.dart';
 import '../widgets/ui.dart';
 import '../vault_controller.dart';
+import 'cloudflare_screens.dart';
 import 'duplicates_screen.dart';
 import 'generator_screen.dart';
 import 'health_screen.dart';
@@ -126,7 +131,10 @@ class _Section {
 
 /// Một dòng menu. Mục có [section] mở danh sách cài đặt; mục có [page] mở một màn riêng; mục có [action] chạy ngay.
 class _Entry {
-  const _Entry(this.icon, this.title, this.subtitle, {this.section, this.page, this.action});
+  const _Entry(this.icon, this.title, this.subtitle, {this.section, this.page, this.action, this.danger = false});
+
+  /// Tô màu cảnh báo cho nổi bật (Đăng xuất).
+  final bool danger;
   final Future<void> Function(BuildContext)? action;
   final IconData icon;
   final String title;
@@ -160,7 +168,10 @@ void _openSection(
 /// Bố cục menu cài đặt. Màn rộng (Windows): menu bên trái, nội dung mục đang chọn bên phải.
 /// Màn hẹp: danh sách menu, mỗi mục mở một trang riêng.
 class _SettingsBody extends StatefulWidget {
-  const _SettingsBody({required this.controller, required this.entries});
+  const _SettingsBody({required this.controller, required this.entries, required this.links});
+
+  /// Link ra ngoài: hàng nút tròn nhỏ dưới menu.
+  final List<(IconData, String, Uri)> links;
   final VaultController controller;
   final List<_Entry> entries;
 
@@ -200,6 +211,25 @@ class _SettingsBodyState extends State<_SettingsBody> {
     if (!context.mounted || s == null) return;
     _openSection(context, widget.controller, s);
   }
+
+  Widget _linkRow() => Padding(
+    padding: const EdgeInsets.only(top: Gap.lg),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (final (icon, label, url) in widget.links)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Gap.sm),
+            child: IconButton.filledTonal(
+              tooltip: label,
+              iconSize: 20,
+              icon: Icon(icon),
+              onPressed: () => launchUrl(url, mode: LaunchMode.externalApplication),
+            ),
+          ),
+      ],
+    ),
+  );
 
   Widget _pane(BuildContext context) {
     if (widget.entries[_sel].section == null) return const SizedBox.shrink();
@@ -249,8 +279,16 @@ class _SettingsBodyState extends State<_SettingsBody> {
             children: [
               for (var i = 0; i < widget.entries.length; i++)
                 ListTile(
-                  leading: IconBadge(widget.entries[i].icon),
-                  title: Text(widget.entries[i].title),
+                  leading: IconBadge(
+                    widget.entries[i].icon,
+                    color: widget.entries[i].danger ? c.danger : null,
+                  ),
+                  title: Text(
+                    widget.entries[i].title,
+                    style: widget.entries[i].danger
+                        ? TextStyle(color: c.danger, fontWeight: FontWeight.w600)
+                        : null,
+                  ),
                   subtitle: Text(widget.entries[i].subtitle),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   minVerticalPadding: Gap.md,
@@ -258,6 +296,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
                 ),
             ],
           ),
+          _linkRow(),
         ],
       );
     }
@@ -283,12 +322,17 @@ class _SettingsBodyState extends State<_SettingsBody> {
                       selectedTileColor: c.accentSoft,
                       leading: Icon(
                         widget.entries[i].icon,
-                        color: i == _sel ? c.accent : c.muted,
+                        color: widget.entries[i].danger
+                            ? c.danger
+                            : (i == _sel ? c.accent : c.muted),
                       ),
                       title: Text(
                         widget.entries[i].title,
                         style: TextStyle(
-                          fontWeight: i == _sel ? FontWeight.w600 : null,
+                          color: widget.entries[i].danger ? c.danger : null,
+                          fontWeight: i == _sel || widget.entries[i].danger
+                              ? FontWeight.w600
+                              : null,
                         ),
                       ),
                       trailing: widget.entries[i].page != null
@@ -297,6 +341,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
                       onTap: () => _tap(context, i, true),
                     ),
                   ),
+                _linkRow(),
               ],
             ),
           ),
@@ -309,7 +354,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
 }
 
 /// Cài đặt gom thành 7 menu: Tài khoản, Dữ liệu, Bảo mật, Chủ đề, Chung, Hỗ trợ, Giới thiệu.
-/// Đang đăng nhập máy chủ thì thêm nút Đăng xuất ở cuối.
+/// Đang đăng nhập máy chủ thì thêm nút Đăng xuất dưới Giới thiệu. Dưới menu là hai nút tròn: GitHub và trang web.
 class SettingsTab extends StatelessWidget {
   const SettingsTab({super.key, required this.controller});
   final VaultController controller;
@@ -513,6 +558,8 @@ class SettingsTab extends StatelessWidget {
       ),
     );
     if (ok != true || !context.mounted) return;
+    // Mã khôi phục mở được cả kho: luôn hỏi lại.
+    if (!await ensureVerified(context, controller, always: true) || !context.mounted) return;
     final key = await controller.newRecoveryKey();
     if (!context.mounted) return;
     await showDialog<void>(
@@ -644,10 +691,13 @@ class SettingsTab extends StatelessWidget {
       ),
     );
     if (choice == null || !context.mounted) return;
+    // Bản sao lưu mã hóa theo thời gian không hỏi lại; mọi dạng đọc được thì lần nào cũng hỏi.
+    if (!await ensureVerified(context, controller, always: choice != 0) || !context.mounted) return;
     if (choice == 0) {
       final bytes = await controller.backupBytes();
-      if (context.mounted)
+      if (context.mounted) {
         await _save(context, Storage.backupFileName, bytes, Storage.backupMime);
+      }
       return;
     }
 
@@ -752,6 +802,34 @@ class SettingsTab extends StatelessWidget {
 
   // ---------- Các trang con ----------
 
+  /// Dòng đầu trang Tài khoản: tên đang đăng nhập. Mất phiên (không đọc lại được từ kho khóa) thì vẫn hiện tên,
+  /// bấm vào để đăng nhập lại.
+  Widget _accountTile(BuildContext context) {
+    final name = controller.accountName;
+    final expired = name != null && controller.cfSession == null;
+    return ListTile(
+      leading: Icon(
+        expired
+            ? Icons.cloud_off_outlined
+            : (name != null ? Icons.cloud_done_outlined : Icons.phone_android),
+      ),
+      title: Text(name ?? tr('Chỉ lưu trên máy này')),
+      subtitle: Text(
+        expired ? tr('Cần đăng nhập lại vào máy chủ.') : controller.syncLabel,
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => pushPage(
+        context,
+        expired
+            ? CloudflareLoginScreen(
+                controller: controller,
+                initialUsername: name,
+              )
+            : SyncScreen(controller: controller),
+      ),
+    );
+  }
+
   Future<_Section?> _account(BuildContext context) async {
     // Không để màn chờ mãi nếu hệ thống không trả lời về vân tay.
     final bio =
@@ -764,21 +842,7 @@ class SettingsTab extends StatelessWidget {
     return _Section(
       tr('Tài khoản'),
       (ctx) => [
-        ListTile(
-          leading: Icon(
-            controller.cfSession != null
-                ? Icons.cloud_done_outlined
-                : Icons.phone_android,
-          ),
-          title: Text(
-            controller.cfSession != null
-                ? controller.cfSession!.username
-                : tr('Chỉ lưu trên máy này'),
-          ),
-          subtitle: Text(controller.syncLabel),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => pushPage(ctx, SyncScreen(controller: controller)),
-        ),
+        _accountTile(ctx),
         ListTile(
           leading: const Icon(Icons.dns_outlined),
           title: Text(tr('Máy chủ')),
@@ -1030,15 +1094,24 @@ class SettingsTab extends StatelessWidget {
         tr('Phiên bản {p0}', {'p0': appVersion}),
         page: () => const AboutScreen(),
       ),
-      if (controller.cfSession != null)
+      if (controller.signedInToServer)
         _Entry(
           Icons.logout,
           tr('Đăng xuất'),
-          controller.busy ? tr('Đang đồng bộ…') : controller.cfSession!.username,
+          controller.busy ? tr('Đang đồng bộ…') : controller.accountName ?? '',
           action: _signOut,
+          danger: true,
         ),
     ];
-    return _SettingsBody(controller: controller, entries: entries);
+    return _SettingsBody(
+      controller: controller,
+      entries: entries,
+      links: [
+        (SimpleIcons.github, 'GitHub', Uri.https('github.com', '/$releasesRepo')),
+        if (Legal.siteUrl.isNotEmpty)
+          (Icons.public, tr('Trang web'), Uri.parse(Legal.siteUrl)),
+      ],
+    );
   }
 }
 

@@ -8,7 +8,13 @@ import 'sync_provider.dart';
 
 /// Trạng thái cần giữ giữa các lần đồng bộ (do tầng app lưu xuống đĩa).
 final class SyncState {
-  const SyncState({this.baseBytes, this.remoteVersion});
+  const SyncState({this.baseBytes, this.remoteVersion, this.revs = const {}, this.since = 0});
+
+  /// Đồng bộ theo từng mục: phiên bản đã biết của mỗi dòng trên máy chủ.
+  final Map<String, int> revs;
+
+  /// Đồng bộ theo từng mục: đã tải mọi thay đổi tới số thứ tự này.
+  final int since;
 
   /// Bản kho (đã mã hóa) ở lần đồng bộ thành công trước: làm gốc cho gộp 3 bên.
   final Uint8List? baseBytes;

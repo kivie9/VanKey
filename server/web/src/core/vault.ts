@@ -27,12 +27,16 @@ export interface RecoverySlot {
   ct: Uint8Array;
 }
 
-export interface ParsedVault {
+/** Phần header: đủ để mở khóa. Máy chủ gửi phần này riêng; file `.vkv` mang nó ở đầu file. */
+export interface VaultKeys {
   vaultId: string;
   revision: number;
   updatedAt: string;
   passphraseSlots: PassphraseSlot[];
   recoverySlots: RecoverySlot[];
+}
+
+export interface ParsedVault extends VaultKeys {
   /** Byte từ magic tới hết header: AAD của phần dữ liệu. */
   aad: Uint8Array;
   nonce: Uint8Array;
@@ -105,12 +109,22 @@ export function parseVault(file: Uint8Array): ParsedVault {
   if (h > MAX_HEADER) fail('header quá lớn');
   if (file.length < 12 + h + AEAD_NONCE + AEAD_TAG) fail('file kho bị cắt cụt');
 
-  let header: Record<string, unknown>;
+  let header: unknown;
   try {
     header = JSON.parse(fromUtf8(file.subarray(12, 12 + h)));
   } catch {
     fail('header không đọc được');
   }
+  return {
+    ...parseHeader(header),
+    aad: file.subarray(0, 12 + h),
+    nonce: file.subarray(12 + h, 12 + h + AEAD_NONCE),
+    ciphertext: file.subarray(12 + h + AEAD_NONCE),
+  };
+}
+
+export function parseHeader(input: unknown): VaultKeys {
+  const header = input as Record<string, unknown>;
   if (typeof header !== 'object' || header === null || Array.isArray(header)) fail('header không hợp lệ');
   if (header.cipher !== undefined && header.cipher !== 'xchacha20poly1305-ietf') throw new VaultError('unsupported', 'Thuật toán mã hóa không hỗ trợ');
 
@@ -143,20 +157,17 @@ export function parseVault(file: Uint8Array): ParsedVault {
     updatedAt: typeof header.updatedAt === 'string' ? header.updatedAt : '',
     passphraseSlots,
     recoverySlots,
-    aad: file.subarray(0, 12 + h),
-    nonce: file.subarray(12 + h, 12 + h + AEAD_NONCE),
-    ciphertext: file.subarray(12 + h + AEAD_NONCE),
   };
 }
 
-const passAad = (v: ParsedVault, s: PassphraseSlot) =>
+const passAad = (v: VaultKeys, s: PassphraseSlot) =>
   utf8(`vankey/wrap/v1|${v.vaultId}|${s.id}|passphrase|argon2id13|${s.params.opslimit}|${s.params.memlimitBytes}|${s.saltB64}`);
-const recAad = (v: ParsedVault, s: RecoverySlot) => utf8(`vankey/wrap/v1|${v.vaultId}|${s.id}|recovery|hkdf-sha256|${s.saltB64}|${s.info}`);
+const recAad = (v: VaultKeys, s: RecoverySlot) => utf8(`vankey/wrap/v1|${v.vaultId}|${s.id}|recovery|hkdf-sha256|${s.saltB64}|${s.info}`);
 
 export type Argon2Fn = (password: Uint8Array, salt: Uint8Array, p: Argon2Params) => Promise<Uint8Array>;
 
 /** Mở bằng passphrase → vault key (32 byte). [kdf]: Argon2id (trong app là bản chạy trong Web Worker). */
-export async function unwrapWithPassphrase(v: ParsedVault, passphrase: string, kdf: Argon2Fn): Promise<Uint8Array> {
+export async function unwrapWithPassphrase(v: VaultKeys, passphrase: string, kdf: Argon2Fn): Promise<Uint8Array> {
   if (v.passphraseSlots.length === 0) throw new VaultError('auth', 'Kho này không có slot passphrase');
   const pw = normalizePassphrase(passphrase);
   try {
@@ -199,7 +210,7 @@ export function parseRecoveryKey(input: string): Uint8Array {
   return new Uint8Array(out);
 }
 
-export async function unwrapWithRecovery(v: ParsedVault, recoveryKey: string): Promise<Uint8Array> {
+export async function unwrapWithRecovery(v: VaultKeys, recoveryKey: string): Promise<Uint8Array> {
   const rk = parseRecoveryKey(recoveryKey);
   try {
     for (const s of v.recoverySlots) {

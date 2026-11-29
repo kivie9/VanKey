@@ -56,6 +56,9 @@ abstract final class LockPolicy {
   /// động lại máy) là vào thẳng. Người dùng phải tự chọn và xác nhận cảnh báo.
   static const never = -1;
 
+  /// Sau khi xác thực, trong chừng này giây không hỏi lại trước thao tác nhạy cảm.
+  static const reauthGraceSeconds = 120;
+
   /// Mặc định cho kho mới: khóa sau 5 phút ở nền, và luôn hỏi mật khẩu khi mở lại app.
   static const defaultSeconds = 300;
 

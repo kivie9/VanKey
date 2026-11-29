@@ -50,6 +50,7 @@ class _SpeedDialState extends State<SpeedDial> {
                         color: AppColors.of(context).card,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.sm + 2)),
                         child: InkWell(
+                          mouseCursor: WidgetStateMouseCursor.clickable,
                           customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.sm + 2)),
                           onTap: () => _run(a.$3),
                           child: Padding(padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: 10), child: Text(a.$2, style: Theme.of(context).textTheme.labelLarge)),

@@ -1,5 +1,5 @@
 // Lưu trên máy bằng IndexedDB. Chỉ có dữ liệu đã mã hóa:
-//   vault   : file kho `.vkv` nguyên vẹn (đã mã hóa) + etag lần đồng bộ gần nhất
+//   vault   : header (khe khóa đã bọc) + từng mục ở dạng đã mã hóa + mốc đồng bộ
 //   session : refresh token, được niêm phong bằng khóa dẫn xuất từ vault key, nên không mở kho thì cũng không dùng được
 //   profile : tên đăng nhập (để điền sẵn), không bí mật
 //   tab:*   : khóa AES không xuất ra được, giữ phiên mở khóa của từng tab khi tải lại trang (xem tab-session.ts)
@@ -7,8 +7,14 @@ const DB_NAME = 'vankey';
 const STORE = 'kv';
 
 export interface StoredVault {
-  bytes: Uint8Array;
-  etag: string;
+  /** Bản cũ (cả kho một file) không có trường này và bị bỏ. */
+  format: 2;
+  vaultId: string;
+  header: unknown;
+  headerVersion: number;
+  keyEpoch: number;
+  since: number;
+  records: Record<string, { rev: number; blob: Uint8Array }>;
   syncedAt: number;
 }
 export interface StoredSession {

@@ -17,6 +17,7 @@ import '../core/crypto/recovery_key.dart';
 import '../core/errors.dart';
 import '../core/sync/cloudflare_sync.dart';
 import '../core/sync/folder_sync_provider.dart';
+import '../core/sync/record_sync.dart';
 import '../core/sync/sync_provider.dart';
 import '../core/sync/sync_service.dart';
 import '../core/sync/drive_sync.dart';
@@ -88,7 +89,10 @@ class VaultController extends ChangeNotifier {
   bool bioNeedsReenable = false;
   static const _bioKey = 'vault.bio.passphrase'; // bản cũ (Android, Windows) / iOS, macOS: mật khẩu kho
   static const _bioBlobKey = 'vault.bio.key.v1'; // Android, Windows: vault key đã mã hóa bằng khóa cần sinh trắc
-  final _localAuth = LocalAuthentication();
+  LocalAuthentication _localAuth = LocalAuthentication();
+
+  @visibleForTesting
+  set debugLocalAuth(LocalAuthentication value) => _localAuth = value;
   DateTime? _pausedAt;
   bool _external = false;
 
@@ -105,14 +109,15 @@ class VaultController extends ChangeNotifier {
   static const _legacyRememberKey = 'vault.remember.passphrase'; // bản trước cất mật khẩu: đổi sang cất khóa ở lần mở đầu
 
   // ---- Đồng bộ ----
-  SyncProvider? provider;
+  SyncBackend? provider;
   SyncStatus syncStatus = SyncStatus.off;
   String? syncError;
   DateTime? lastSync;
   List<ItemConflict> conflicts = [];
   SyncState _syncState = const SyncState();
-  final CloudflareApi _cfApi = CloudflareApi(
+  late final CloudflareApi _cfApi = CloudflareApi(
     fallbacks: const {ServerPolicy.defaultUrl: ServerPolicy.backupUrl},
+    extraHeaders: headersFor,
   );
   CloudflareSession? cfSession;
   static const _cfKey = 'cloudflare.session';
@@ -125,6 +130,16 @@ class VaultController extends ChangeNotifier {
   /// Mã mời của máy chủ tự dựng (chỉ gửi khi tạo tài khoản). Cất trong kho khóa của hệ điều hành.
   String serverInviteCode = '';
   static const _inviteKey = 'server.invite';
+
+  /// Tham số tùy chỉnh của máy chủ tự dựng, gửi dưới dạng HTTP header. Có thể chứa token nên cất như mã mời.
+  Map<String, String> serverHeaders = const {};
+  static const _headersKey = 'server.headers';
+
+  /// Header gửi kèm yêu cầu tới [baseUrl]: chỉ cho đúng máy chủ tự dựng đã cấu hình.
+  Map<String, String> headersFor(String baseUrl) =>
+      isSelfHost && _customUrlFrom(baseUrl) == customServerUrl
+          ? serverHeaders
+          : const {};
 
   bool get isSelfHost => customServerUrl != null;
   String get serverUrl => customServerUrl ?? ServerPolicy.defaultUrl;
@@ -140,6 +155,15 @@ class VaultController extends ChangeNotifier {
   /// Đang gắn với một tài khoản máy chủ (kể cả khi phiên cần đăng nhập lại).
   bool get signedInToServer => cfSession != null || _syncConfig?['type'] == 'cloudflare';
 
+  /// Tên đăng nhập máy chủ, kể cả khi phiên cần đăng nhập lại; null = không gắn với tài khoản nào.
+  String? get accountName {
+    final s = cfSession;
+    if (s != null) return s.username;
+    final c = _syncConfig;
+    if (c?['type'] != 'cloudflare') return null;
+    return '${c!['username'] ?? c['email'] ?? ''}';
+  }
+
   static String? _customUrlFrom(String url) {
     final u = url.trim().replaceAll(RegExp(r'/+$'), '');
     if (!isAllowedServerUrl(u) ||
@@ -151,10 +175,15 @@ class VaultController extends ChangeNotifier {
   }
 
   /// Lưu lựa chọn máy chủ. [selfHostUrl] null = máy chủ VanKey. Địa chỉ không hợp lệ thì không đổi gì.
-  Future<void> setServer({String? selfHostUrl, String inviteCode = ''}) async {
+  Future<void> setServer({
+    String? selfHostUrl,
+    String inviteCode = '',
+    Map<String, String> headers = const {},
+  }) async {
     if (selfHostUrl != null && !isAllowedServerUrl(selfHostUrl)) return;
     final url = selfHostUrl == null ? null : _customUrlFrom(selfHostUrl);
     await _setInviteCode(url == null ? '' : inviteCode.trim());
+    await _setServerHeaders(url == null ? const {} : headers);
     await _updateSettings(() => customServerUrl = url);
   }
 
@@ -162,8 +191,39 @@ class VaultController extends ChangeNotifier {
   Future<void> _rememberServer(String base) async {
     final url = _customUrlFrom(base);
     if (url == customServerUrl) return;
-    await _setInviteCode(''); // mã mời thuộc về máy chủ cũ
+    await _setInviteCode(''); // mã mời và header thuộc về máy chủ cũ
+    await _setServerHeaders(const {});
     customServerUrl = url;
+  }
+
+  Future<void> _setServerHeaders(Map<String, String> headers) async {
+    serverHeaders = Map.unmodifiable({
+      for (final e in headers.entries)
+        if (CustomHeaders.nameAllowed(e.key) &&
+            CustomHeaders.valueAllowed(e.value))
+          e.key: e.value,
+    });
+    try {
+      if (serverHeaders.isEmpty) {
+        await _secure.delete(key: _headersKey);
+      } else {
+        await _secure.write(key: _headersKey, value: jsonEncode(serverHeaders));
+      }
+    } on Object {
+      // Không lưu được thì vẫn dùng được trong phiên này.
+    }
+  }
+
+  Future<Map<String, String>> _readServerHeaders() async {
+    try {
+      final raw = await _readStored(_headersKey);
+      if (raw == null) return const {};
+      return Map.unmodifiable(
+        Map<String, String>.from(jsonDecode(raw) as Map<String, dynamic>),
+      );
+    } on Object {
+      return const {};
+    }
   }
 
   Future<void> _setInviteCode(String code) async {
@@ -197,7 +257,8 @@ class VaultController extends ChangeNotifier {
   Future<void> _saving = Future.value();
 
   /// [dir] chỉ để test: thư mục lưu thay cho thư mục của app.
-  Future<void> init({Directory? dir}) async {
+  /// [onSettingsLoaded]: gọi ngay khi đọc xong cài đặt (giao diện, ngôn ngữ), trước các bước chậm hơn.
+  Future<void> init({Directory? dir, VoidCallback? onSettingsLoaded}) async {
     dir ??= await getApplicationSupportDirectory();
     _file = File('${dir.path}${Platform.pathSeparator}vankey.vkv');
     final idFile = File('${dir.path}${Platform.pathSeparator}device.id');
@@ -219,14 +280,17 @@ class VaultController extends ChangeNotifier {
         final v = j[SettingsKey.lockAfter];
         if (v is int &&
             v >= LockPolicy.never &&
-            v <= LockPolicy.maxAutoLockSeconds)
+            v <= LockPolicy.maxAutoLockSeconds) {
           lockAfterSeconds = v;
+        }
         final lg = j[SettingsKey.language];
-        if (lg == LangCode.vi || lg == LangCode.en || lg == LangCode.system)
+        if (lg == LangCode.vi || lg == LangCode.en || lg == LangCode.system) {
           language = lg as String;
+        }
         final t = j[SettingsKey.theme];
-        if (t == 'light' || t == 'dark' || t == 'system')
+        if (t == 'light' || t == 'dark' || t == 'system') {
           themeMode = t as String;
+        }
         final a = j[SettingsKey.accent];
         if (a is int && a >= 0 && a < accentColors.length) accent = a;
         final sc = j[SettingsKey.sync];
@@ -249,38 +313,48 @@ class VaultController extends ChangeNotifier {
           };
         }
         final so = j[SettingsKey.sortBy];
-        if (so is String)
+        if (so is String) {
           sortBy = SortBy.values.firstWhere(
             (e) => e.name == so,
             orElse: () => SortBy.name,
           );
+        }
         final lt = j[SettingsKey.lastType];
         if (lt is String) lastType = ItemType.fromName(lt);
-        if (j[SettingsKey.showLogos] is bool)
+        if (j[SettingsKey.showLogos] is bool) {
           showLogos = j[SettingsKey.showLogos] as bool;
+        }
         BrandConfig.enabled = showLogos;
-        if (j[SettingsKey.blockScreenshots] is bool)
+        if (j[SettingsKey.blockScreenshots] is bool) {
           blockScreenshots = j[SettingsKey.blockScreenshots] as bool;
+        }
         final et = j[SettingsKey.extraTags];
         if (et is List) extraTags = et.whereType<String>().toList();
         final tc = j[SettingsKey.tagColors];
-        if (tc is Map)
+        if (tc is Map) {
           tagColors = {
             for (final e in tc.entries)
               if (e.key is String && e.value is int)
                 e.key as String: e.value as int,
           };
+        }
         final g = j[SettingsKey.groupBy];
-        if (g is String)
+        if (g is String) {
           groupBy = GroupBy.values.firstWhere(
             (e) => e.name == g,
             orElse: () => GroupBy.group,
           );
+        }
       }
     } on Object {
       // Cài đặt hỏng thì dùng mặc định.
     }
-    if (isSelfHost) serverInviteCode = await _readStored(_inviteKey) ?? '';
+    notifyListeners();
+    onSettingsLoaded?.call();
+    if (isSelfHost) {
+      serverInviteCode = await _readStored(_inviteKey) ?? '';
+      serverHeaders = await _readServerHeaders();
+    }
     _syncStateFile = File(
       '${dir.path}${Platform.pathSeparator}sync_state.json',
     );
@@ -472,18 +546,21 @@ class VaultController extends ChangeNotifier {
   Future<String?> changeVaultPassword(String current, String next) async {
     final weak = newPasswordError(next);
     if (weak != null) return weak;
-    if (!await verifyPassphrase(current))
+    if (!await verifyPassphrase(current)) {
       return tr('Mật khẩu hiện tại không đúng');
+    }
     final p = provider;
     final user = _serverUsername;
     if (p is CloudflareSync && user != null) {
       try {
         final fresh = await isoAuthKey(user, next);
-        await _withLegacyKey(user, current, (k) => p.changeAuthKey(k, fresh));
+        final server = p;
+        await _withLegacyKey(user, current, (k) => server.changeAuthKey(k, fresh));
       } on CloudflareApiException catch (e) {
         // wrong_password: tài khoản cũ có mật khẩu tài khoản khác mật khẩu kho; khi đó chỉ đổi mật khẩu kho như trước.
-        if (e.code != 'wrong_password')
+        if (e.code != 'wrong_password') {
           return tr('Máy chủ chưa đổi được mật khẩu: {p0}', {'p0': e.message});
+        }
       } on SyncAuthException catch (e) {
         return tr('Máy chủ chưa đổi được mật khẩu: {p0}', {'p0': e.message});
       } on SyncNetworkException catch (e) {
@@ -509,10 +586,12 @@ class VaultController extends ChangeNotifier {
   Future<String?> deleteServerAccount(String password) async {
     final p = provider;
     final user = _serverUsername;
-    if (p is! CloudflareSync || user == null)
+    if (p is! CloudflareSync || user == null) {
       return tr('Chưa đăng nhập tài khoản máy chủ.');
+    }
     try {
-      await _withLegacyKey(user, password, p.deleteAccount);
+      final server = p;
+      await _withLegacyKey(user, password, server.deleteAccount);
     } on CloudflareApiException catch (e) {
       return e.code == 'wrong_password' ? tr('Mật khẩu không đúng') : e.message;
     } on SyncAuthException catch (e) {
@@ -560,6 +639,7 @@ class VaultController extends ChangeNotifier {
     await _saveFailures();
     data = const VaultData();
     noPassword = false;
+    _verifiedAt = null;
     error = null;
     phase = Phase.onboarding;
     _scheduleNotifications(); // kho trống: bỏ các lịch nhắc của kho vừa xóa
@@ -591,15 +671,18 @@ class VaultController extends ChangeNotifier {
   /// Người dùng xác nhận đã lưu recovery key → vào app.
   void confirmRecoverySaved() {
     pendingRecovery = null;
+    _markVerified();
     data = VaultData.fromJson(_session!.payload);
     phase = Phase.unlocked;
     notifyListeners();
-    if (provider != null)
+    if (provider != null) {
       unawaited(syncNow()); // tài khoản máy chủ vừa tạo: đẩy kho lên ngay
+    }
   }
 
   Future<bool> unlockWithPassphrase(String passphrase) async {
     final ok = await _unlock((bytes) => isoOpenPassphrase(bytes, passphrase));
+    if (ok) _markVerified();
     if (ok) await _remember();
     return ok;
   }
@@ -613,7 +696,9 @@ class VaultController extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-    return _unlock((bytes) => isoOpenRecovery(bytes, key));
+    final ok = await _unlock((bytes) => isoOpenRecovery(bytes, key));
+    if (ok) _markVerified();
+    return ok;
   }
 
   Future<bool> _unlock(
@@ -639,8 +724,8 @@ class VaultController extends ChangeNotifier {
       }
       final session = await open(bytes);
       _session = session;
-      data = VaultData.fromJson(session.payload)
-          .purgeExpiredTrash(now: DateTime.now(), clock: clock);
+      final loaded = VaultData.fromJson(session.payload)..observeVersions(clock);
+      data = loaded.purgeExpiredTrash(now: DateTime.now(), clock: clock);
       phase = Phase.unlocked;
       unawaited(Future<void>.delayed(Duration.zero, syncNow));
       _scheduleNotifications();
@@ -678,6 +763,7 @@ class VaultController extends ChangeNotifier {
     if (_session != null && phase == Phase.unlocked) await _writeNow();
     _session?.close();
     _session = null;
+    _verifiedAt = null;
     data = const VaultData();
     phase = Phase.locked;
     error = null;
@@ -703,6 +789,115 @@ class VaultController extends ChangeNotifier {
         // Không đặt được lịch thì thôi, không ảnh hưởng dữ liệu.
       }
     });
+  }
+
+  // ---- Xác thực lại trước thao tác nhạy cảm ----
+
+  /// Lần gần nhất người dùng tự xác thực (mật khẩu, mã khôi phục hoặc sinh trắc). Mở kho bằng khóa đã ghi nhớ
+  /// không tính.
+  DateTime? _verifiedAt;
+
+  void _markVerified() => _verifiedAt = DateTime.now();
+
+  /// Còn trong thời gian không hỏi lại. Đồng hồ bị chỉnh lùi thì coi như hết hạn.
+  bool get recentlyVerified {
+    final at = _verifiedAt;
+    if (at == null) return false;
+    final age = DateTime.now().difference(at);
+    return !age.isNegative && age.inSeconds < LockPolicy.reauthGraceSeconds;
+  }
+
+  /// Kho không mật khẩu và chưa bật sinh trắc thì không có gì để xác thực.
+  bool get canReauthenticate => !noPassword || biometricEnabled;
+
+  @visibleForTesting
+  void debugExpireVerification() => _verifiedAt = null;
+
+  /// Máy có hỏi được Windows Hello / vân tay không. Không cần bật "mở khóa bằng sinh trắc" trong app:
+  /// xác thực lại chỉ cần hệ điều hành đã thiết lập sẵn.
+  Future<bool> deviceAuthAvailable() async {
+    if (biometricEnabled) return true;
+    try {
+      // Windows: "được hỗ trợ" nghĩa là Windows Hello đã thiết lập (mặt, vân tay hoặc PIN).
+      if (Platform.isWindows) return await _localAuth.isDeviceSupported();
+      return await _localAuth.canCheckBiometrics &&
+          (await _localAuth.getAvailableBiometrics()).isNotEmpty;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Hỏi Windows Hello / vân tay. `false` nếu máy chưa thiết lập, bị hủy hoặc lỗi.
+  Future<bool> reauthWithBiometric() async {
+    final stored = biometricEnabled ? await _readBio() : null;
+    if (stored == null && !await deviceAuthAvailable()) return false;
+    try {
+      if (stored != null && _bioBound) {
+        // Giải mã được nghĩa là hệ điều hành đã xác thực người dùng. Không dùng tới khóa nên xóa ngay.
+        final blob = base64Decode(stored);
+        final key = await external(
+          () => PlatformBridge.bioDecrypt(
+            blob,
+            title: tr('Xác thực để tiếp tục'),
+            cancel: tr('Dùng mật khẩu'),
+          ),
+        );
+        key.fillRange(0, key.length, 0);
+      } else {
+        final ok = await external(
+          () => _localAuth.authenticate(
+            localizedReason: tr('Xác thực để tiếp tục'),
+            // Windows không nhận tùy chọn này: Windows Hello gồm cả PIN.
+            biometricOnly: !Platform.isWindows,
+          ),
+        );
+        if (!ok) return false;
+      }
+    } on Object {
+      return false; // còn đường nhập mật khẩu
+    }
+    _markVerified();
+    return true;
+  }
+
+  /// Xác thực bằng mật khẩu kho hoặc mã khôi phục. Trả lời báo lỗi, hoặc `null` nếu đúng. Dùng chung bộ đếm
+  /// nhập sai với màn mở khóa.
+  Future<String?> reauthWithSecret(String input) async {
+    final wait = _blockedUntil?.difference(DateTime.now());
+    if (wait != null && !wait.isNegative) {
+      return tr('Nhập sai nhiều lần. Thử lại sau {p0} giây.', {
+        'p0': wait.inSeconds + 1,
+      });
+    }
+    var ok = await verifyPassphrase(input);
+    if (!ok) ok = await _verifyRecovery(input);
+    if (ok) {
+      _failures = 0;
+      _blockedUntil = null;
+      await _saveFailures();
+      _markVerified();
+      return null;
+    }
+    var message = tr('Mật khẩu không đúng');
+    if (++_failures >= LockPolicy.freeAttempts) {
+      final secs = LockPolicy.waitSecondsAfter(_failures);
+      _blockedUntil = DateTime.now().add(Duration(seconds: secs));
+      message = tr('Sai mật khẩu. Chờ {p0} giây trước khi thử lại.', {'p0': secs});
+    }
+    await _saveFailures();
+    return message;
+  }
+
+  Future<bool> _verifyRecovery(String input) async {
+    final bytes = await VaultStorage.read(_file);
+    if (bytes == null) return false;
+    try {
+      final probe = await isoOpenRecovery(bytes, RecoveryKey.parse(input));
+      probe.close();
+      return true;
+    } on VaultException {
+      return false;
+    }
   }
 
   // ---- Vân tay ----
@@ -775,10 +970,11 @@ class VaultController extends ChangeNotifier {
             biometricOnly: true,
           ),
         );
-        if (!ok)
+        if (!ok) {
           return tr('Chưa xác thực được bằng {p0}', {
             'p0': VaultController.bioName,
           });
+        }
         await _secure.write(key: _bioKey, value: passphrase);
       }
     } on BioException catch (e) {
@@ -829,6 +1025,7 @@ class VaultController extends ChangeNotifier {
         trackFailures: false,
       );
       if (!opened) await disableBiometric(); // mật khẩu đã đổi: bỏ vân tay cũ
+      if (opened) _markVerified();
       if (opened) await _remember();
       return opened;
     }
@@ -861,8 +1058,10 @@ class VaultController extends ChangeNotifier {
       trackFailures: false,
     );
     key.fillRange(0, key.length, 0);
-    if (!opened)
+    if (!opened) {
       await disableBiometric(); // kho đã xoay khóa ở máy khác: bỏ vân tay cũ
+    }
+    if (opened) _markVerified();
     if (opened) await _remember();
     return opened;
   }
@@ -946,8 +1145,9 @@ class VaultController extends ChangeNotifier {
     String registerCode = '',
   }) async {
     final base = url.trim();
-    if (!isAllowedServerUrl(base))
+    if (!isAllowedServerUrl(base)) {
       return tr('Địa chỉ máy chủ phải bắt đầu bằng https://');
+    }
     final name = AccountPolicy.normalizeUsername(username);
     if (name == null) return _badUsername;
     if (register) {
@@ -1002,8 +1202,9 @@ class VaultController extends ChangeNotifier {
       return await _cfApi.login(base, name, key, _deviceName);
     } on CloudflareApiException catch (e) {
       if (e.code != 'invalid_credentials' ||
-          !CloudflareApi.hasLegacyAuthKey(password))
+          !CloudflareApi.hasLegacyAuthKey(password)) {
         rethrow;
+      }
       final legacy = await isoLegacyAuthKey(name, password);
       final CloudflareSession s;
       try {
@@ -1031,8 +1232,9 @@ class VaultController extends ChangeNotifier {
       await call(await isoAuthKey(user, password));
     } on CloudflareApiException catch (e) {
       if (e.code != 'wrong_password' ||
-          !CloudflareApi.hasLegacyAuthKey(password))
+          !CloudflareApi.hasLegacyAuthKey(password)) {
         rethrow;
+      }
       try {
         await call(await isoLegacyAuthKey(user, password));
       } on CloudflareApiException {
@@ -1054,8 +1256,9 @@ class VaultController extends ChangeNotifier {
     String registerCode = '',
   }) async {
     final base = url.trim();
-    if (!isAllowedServerUrl(base))
+    if (!isAllowedServerUrl(base)) {
       return tr('Địa chỉ máy chủ phải bắt đầu bằng https://');
+    }
     final name = AccountPolicy.normalizeUsername(username);
     if (name == null) return _badUsername;
     final weak = newPasswordError(password);
@@ -1123,24 +1326,27 @@ class VaultController extends ChangeNotifier {
     required String password,
   }) async {
     final base = url.trim();
-    if (!isAllowedServerUrl(base))
+    if (!isAllowedServerUrl(base)) {
       return (
         error: tr('Địa chỉ máy chủ phải bắt đầu bằng https://'),
         vaultMismatch: false,
       );
+    }
     final name = AccountPolicy.normalizeUsername(username);
-    if (name == null)
+    if (name == null) {
       return (
         error: tr('Tên đăng nhập hoặc mật khẩu không đúng'),
         vaultMismatch: false,
       );
+    }
     busy = true;
     error = null;
     notifyListeners();
     try {
-      final s = await _cfLogin(base, name, password);
-      final blob = await CloudflareSync(_cfApi, s).fetch();
-      if (blob == null) {
+      var s = await _cfLogin(base, name, password);
+      final remote = CloudflareSync(_cfApi, s, onSession: (n) => s = n);
+      final info = await remote.fetchVault();
+      if (info == null) {
         // Tài khoản có nhưng chưa có kho (lần tạo trước dở dang): tạo kho mới bằng mật khẩu này.
         return (
           error: await _createVaultForAccount(base, name, password, s),
@@ -1148,8 +1354,10 @@ class VaultController extends ChangeNotifier {
         );
       }
       final VaultSession session;
+      final SyncOutcome downloaded;
       try {
-        session = await isoOpenPassphrase(blob.bytes, password);
+        session = await isoOpenHeaderPassphrase(info.header, password);
+        downloaded = await _download(remote, session);
       } on AuthenticationFailedException {
         await _cfApi.logout(s);
         return (
@@ -1165,7 +1373,7 @@ class VaultController extends ChangeNotifier {
           vaultMismatch: false,
         );
       }
-      await _adoptDownloadedVault(base, name, s, blob, session);
+      await _adoptDownloadedVault(base, name, s, session, downloaded);
       await _remember();
       return (error: null, vaultMismatch: false);
     } on CloudflareApiException catch (e) {
@@ -1181,16 +1389,26 @@ class VaultController extends ChangeNotifier {
     }
   }
 
+  /// Tải mọi mục của kho trên máy chủ về một phiên vừa mở từ header.
+  Future<SyncOutcome> _download(CloudflareSync remote, VaultSession session) async {
+    try {
+      return await RecordSyncService(remote).sync(session: session, local: const VaultData());
+    } on SyncConflictException {
+      throw const SyncNetworkException('kho đang được ghi từ nơi khác, thử lại sau');
+    }
+  }
+
   /// Dùng kho vừa tải từ máy chủ làm kho trên máy này và vào app.
   Future<void> _adoptDownloadedVault(
     String base,
     String username,
     CloudflareSession s,
-    RemoteBlob blob,
     VaultSession session,
+    SyncOutcome downloaded,
   ) async {
     _session = session;
-    await VaultStorage.writeAtomic(_file, blob.bytes);
+    session.payload = downloaded.data.toJson();
+    await VaultStorage.writeAtomic(_file, await session.save());
     await _saveCfSession(s);
     await _rememberServer(base);
     await _updateSettings(
@@ -1202,10 +1420,12 @@ class VaultController extends ChangeNotifier {
     );
     provider = CloudflareSync(_cfApi, s, onSession: _saveCfSession);
     syncStatus = SyncStatus.idle;
-    _syncState = SyncState(baseBytes: blob.bytes, remoteVersion: blob.version);
+    _syncState = downloaded.state;
     await _saveSyncState();
-    data = VaultData.fromJson(session.payload);
+    data = downloaded.data;
+    data.observeVersions(clock);
     noPassword = false;
+    _markVerified();
     phase = Phase.unlocked;
     _scheduleNotifications();
   }
@@ -1231,8 +1451,9 @@ class VaultController extends ChangeNotifier {
     try {
       if (!force) {
         await syncNow();
-        if (provider is! CloudflareSync || syncStatus != SyncStatus.idle)
+        if (provider is! CloudflareSync || syncStatus != SyncStatus.idle) {
           return false;
+        }
       }
       if (cfSession != null) {
         try {
@@ -1257,6 +1478,27 @@ class VaultController extends ChangeNotifier {
     }
   }
 
+  /// Kho này có gắn với nơi đồng bộ (tài khoản máy chủ, Drive, thư mục) hay chỉ nằm trên máy.
+  bool get hasSyncedCopy => cfSession != null || _syncConfig != null;
+
+  /// Đổi tài khoản từ màn khóa: đăng xuất, gỡ kho khỏi máy này và về màn đăng nhập. Bản đã đồng bộ giữ nguyên.
+  /// Không đồng bộ trước được (kho đang khóa), nên giao diện phải báo trước phần chưa đồng bộ sẽ mất.
+  Future<void> switchAccount() async {
+    if (cfSession != null) {
+      await signOutCloudflare(force: true);
+      return;
+    }
+    busy = true;
+    notifyListeners();
+    try {
+      await disableSync();
+      await resetVault();
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
   /// Máy mới: đăng nhập tài khoản rồi tải kho có sẵn về, mở bằng passphrase hoặc mã khôi phục của KHO (không phải mật khẩu tài khoản).
   Future<String?> joinFromCloud({
     required String url,
@@ -1266,30 +1508,33 @@ class VaultController extends ChangeNotifier {
     String? recoveryKey,
   }) async {
     final base = url.trim();
-    if (!isAllowedServerUrl(base))
+    if (!isAllowedServerUrl(base)) {
       return tr('Địa chỉ máy chủ phải bắt đầu bằng https://');
+    }
     busy = true;
     notifyListeners();
     try {
       final name = AccountPolicy.normalizeUsername(username);
       if (name == null) return tr('Tên đăng nhập hoặc mật khẩu không đúng');
-      final s = await _cfLogin(base, name, accountPassword);
-      final blob = await CloudflareSync(_cfApi, s).fetch();
-      if (blob == null) {
+      var s = await _cfLogin(base, name, accountPassword);
+      final remote = CloudflareSync(_cfApi, s, onSession: (n) => s = n);
+      final info = await remote.fetchVault();
+      if (info == null) {
         await _cfApi.logout(s);
         return tr(
           'Tài khoản này chưa có kho trên máy chủ. Tạo kho ở máy đầu tiên rồi bật đồng bộ.',
         );
       }
-      final bytes = blob.bytes;
       final VaultSession session;
+      final SyncOutcome downloaded;
       try {
         if (recoveryKey != null) {
           final rk = RecoveryKey.parse(recoveryKey);
-          session = await isoOpenRecovery(bytes, rk);
+          session = await isoOpenHeaderRecovery(info.header, rk);
         } else {
-          session = await isoOpenPassphrase(bytes, vaultPassphrase ?? '');
+          session = await isoOpenHeaderPassphrase(info.header, vaultPassphrase ?? '');
         }
+        downloaded = await _download(remote, session);
       } on AuthenticationFailedException {
         await _cfApi.logout(s);
         return tr(
@@ -1299,7 +1544,7 @@ class VaultController extends ChangeNotifier {
         await _cfApi.logout(s);
         return tr('Không mở được kho: {p0}', {'p0': e.message});
       }
-      await _adoptDownloadedVault(base, name, s, blob, session);
+      await _adoptDownloadedVault(base, name, s, session, downloaded);
       await _remember();
       return null;
     } on CloudflareApiException catch (e) {
@@ -1417,6 +1662,7 @@ class VaultController extends ChangeNotifier {
       await _saveSyncState();
       data = VaultData.fromJson(session.payload);
       noPassword = false;
+      _markVerified();
       phase = Phase.unlocked;
       _scheduleNotifications();
       await _remember();
@@ -1478,9 +1724,12 @@ class VaultController extends ChangeNotifier {
         await _syncStateFile.readAsString(),
       ) as Map<String, dynamic>;
       final b = j['base'];
+      final revs = j['revs'];
       _syncState = SyncState(
         baseBytes: b is String ? base64Decode(b) : null,
         remoteVersion: j['version'] as String?,
+        revs: revs is Map ? {for (final e in revs.entries) '${e.key}': e.value as int} : const {},
+        since: (j['since'] as int?) ?? 0,
       );
       final t = j['lastSync'];
       if (t is String) lastSync = DateTime.tryParse(t);
@@ -1496,6 +1745,8 @@ class VaultController extends ChangeNotifier {
           if (_syncState.baseBytes != null)
             'base': base64Encode(_syncState.baseBytes!),
           'version': _syncState.remoteVersion,
+          if (_syncState.since > 0) 'since': _syncState.since,
+          if (_syncState.revs.isNotEmpty) 'revs': _syncState.revs,
           if (lastSync != null) 'lastSync': lastSync!.toUtc().toIso8601String(),
         }),
         flush: true,
@@ -1546,16 +1797,20 @@ class VaultController extends ChangeNotifier {
     if (p == null ||
         s == null ||
         phase != Phase.unlocked ||
-        syncStatus == SyncStatus.syncing)
+        syncStatus == SyncStatus.syncing) {
       return;
+    }
     syncStatus = SyncStatus.syncing;
     syncError = null;
     notifyListeners();
     final snapshot = data;
     var editedDuringSync = false;
     try {
-      final out = await SyncService(p)
-          .sync(session: s, local: snapshot, state: _syncState);
+      // Máy chủ VanKey đồng bộ từng mục; Drive và thư mục vẫn là cả kho một file.
+      final out = p is RecordStore
+          ? await RecordSyncService(p).sync(session: s, local: snapshot, state: _syncState)
+          : await SyncService(p as SyncProvider).sync(session: s, local: snapshot, state: _syncState);
+      out.data.observeVersions(clock);
       var merged = out.data;
       if (!identical(data, snapshot)) {
         // Người dùng sửa trong lúc đang đồng bộ: gộp ba chiều (gốc = bản lúc bắt đầu) để không ghi đè mất phần vừa sửa.
@@ -1593,8 +1848,9 @@ class VaultController extends ChangeNotifier {
       syncError = tr('Không đồng bộ được: {p0}', {'p0': e.message});
     } finally {
       notifyListeners();
-      if (editedDuringSync)
+      if (editedDuringSync) {
         _scheduleSync(); // bản vừa sửa chưa lên nơi đồng bộ: hẹn đồng bộ lại
+      }
     }
   }
 
@@ -1704,8 +1960,9 @@ class VaultController extends ChangeNotifier {
     if (phase != Phase.unlocked ||
         _external ||
         noPassword ||
-        lockAfterSeconds == LockPolicy.never)
+        lockAfterSeconds == LockPolicy.never) {
       return;
+    }
     if (lockAfterSeconds == 0) {
       unawaited(lock());
     } else {
@@ -1734,6 +1991,7 @@ class VaultController extends ChangeNotifier {
 
   void mutate(VaultData Function(VaultData) change) {
     data = change(data);
+    data.observeVersions(clock); // mục nhập từ file khác có thể mang phiên bản mới hơn đồng hồ máy này
     _session?.payload = data.toJson();
     notifyListeners();
     if (_session == null) return; // chưa có phiên (test): không có gì để lưu
@@ -1836,12 +2094,13 @@ class VaultController extends ChangeNotifier {
 
   /// Xóa nhóm: các mục KHÔNG bị xóa, chỉ thành "không nhóm".
   void deleteGroup(String g) {
-    if (extraTags.contains(g))
+    if (extraTags.contains(g)) {
       unawaited(
         _updateSettings(
           () => extraTags = extraTags.where((t) => t != g).toList(),
         ),
       );
+    }
     mutate((d) {
       var out = d;
       for (final i in d.items.where((i) => i.group == g)) {
@@ -1874,6 +2133,7 @@ class VaultController extends ChangeNotifier {
   void debugUnlock([VaultData? initial]) {
     clock = HlcClock(node: 'test');
     data = initial ?? const VaultData();
+    _markVerified();
     phase = Phase.unlocked;
     notifyListeners();
   }

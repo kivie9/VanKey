@@ -169,6 +169,7 @@ UTF-8 JSON:
 ```
 - **Template fields have a stable `key`** (`username`, `password`, `url`, `backupCodes`, `account`, `service`, `key`, `expiry`, `wallet`, `address`, `seedPhrase`, `holder`, `number`, `cvv`, `pin`, `ssid`, `security`, `content`, `notes`), so the UI can translate labels per language; **user-added fields** use `label` instead of `key`. Templates are defined in `ItemTemplates` (`app/lib/core/vault/models.dart`).
 - `deletedAt != null` means **in the trash** (restorable for 30 days; after that it is deleted permanently). Permanent deletion → removed from `items` and added to `tombstones` so the deletion spreads to other devices.
+- Notes (`content` of a `note` item and the `notes` field of other types) are ordinary text unless the user turns on **Secure note**, which sets `secret: true` on that field. New notes start as ordinary; notes imported from another password manager start as secure. Either way the whole vault, and every synced record, is encrypted: the flag only changes what the interface shows and searches.
 - A field with `secret: true` must not be used as a secondary line in a list, must not be included in search, and must not be shown until the user taps.
 - Unknown fields in the JSON must be **preserved when writing back** (both at item level and vault level). An unknown `type` is temporarily shown as `note` but is **written back with its original value**.
 - A `schema` higher than the app understands → refuse to open (the app must be updated).

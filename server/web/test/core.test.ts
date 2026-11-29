@@ -8,7 +8,8 @@ import { fromB64, toB64, utf8 } from '../src/core/bytes.ts';
 import { argon2id } from '../src/core/argon2.ts';
 import { aeadOpen, hkdfSha256 } from '../src/core/crypto.ts';
 import { otpCode } from '../src/core/otp.ts';
-import { decryptPayload, parseRecoveryKey, parseVault, unwrapWithPassphrase, unwrapWithRecovery } from '../src/core/vault.ts';
+import { decryptPayload, parseHeader, parseRecoveryKey, parseVault, unwrapWithPassphrase, unwrapWithRecovery } from '../src/core/vault.ts';
+import { deriveRecordKey, openRecord, openRecords, sealRecord } from '../src/core/records.ts';
 
 const root = new URL('../../../app/test/vectors/', import.meta.url);
 const web = JSON.parse(readFileSync(new URL('web-v1.json', root), 'utf8'));
@@ -102,4 +103,34 @@ test('mã TOTP, HOTP và Steam khớp bản Dart', async () => {
 test('base64 khứ hồi', () => {
   const b = Uint8Array.from({ length: 70000 }, (_, i) => i % 251);
   assert.deepEqual(fromB64(toB64(b)), b);
+});
+
+test('bản ghi do lõi Dart mã hóa (records-v2): mở được từng dòng và ghép lại đúng kho mẫu', async () => {
+  const rec = JSON.parse(readFileSync(new URL('records-v2.json', root), 'utf8'));
+  const keys = parseHeader(rec.header);
+  const vaultKey = await unwrapWithPassphrase(keys, web.vault.passphraseNfd, argon2id);
+  const stored = Object.fromEntries(rec.records.map((r: any) => [r.id, { blob: fromB64(r.blobB64) }]));
+  const payload = await openRecords(vaultKey, keys.vaultId, rec.keyEpoch, stored);
+  // Lõi Dart ghi thêm `pwHistory: []` cho mục chưa có lịch sử mật khẩu; ngoài ra phải giống hệt.
+  const byId = (list: any[]) =>
+    list.map((i) => (i.pwHistory?.length === 0 ? (({ pwHistory: _, ...rest }) => rest)(i) : i)).sort((a, b) => a.id.localeCompare(b.id));
+  assert.deepEqual(byId(payload.items!), byId(web.vault.payload.items));
+  assert.deepEqual(payload.groups, web.vault.payload.groups);
+
+  const recordKey = await deriveRecordKey(vaultKey);
+  const [a, b] = rec.records;
+  for (const r of rec.records) assert.deepEqual(openRecord(recordKey, keys.vaultId, r.id, rec.keyEpoch, fromB64(r.blobB64)), r.content);
+  // Tráo dòng, sai đời khóa, sai kho hoặc sửa một byte: không mở được.
+  const bad = fromB64(a.blobB64);
+  bad[bad.length - 1] ^= 1;
+  for (const open of [
+    () => openRecord(recordKey, keys.vaultId, b.id, rec.keyEpoch, fromB64(a.blobB64)),
+    () => openRecord(recordKey, keys.vaultId, a.id, rec.keyEpoch + 1, fromB64(a.blobB64)),
+    () => openRecord(recordKey, 'kho-khac', a.id, rec.keyEpoch, fromB64(a.blobB64)),
+    () => openRecord(recordKey, keys.vaultId, a.id, rec.keyEpoch, bad),
+  ]) assert.throws(open, { code: 'auth' });
+  // Khứ hồi bằng bản TypeScript (dùng để tạo dữ liệu thử).
+  const sealed = sealRecord(recordKey, keys.vaultId, a.id, rec.keyEpoch, a.content);
+  assert.equal((sealed.length - 40) % 512, 0);
+  assert.deepEqual(openRecord(recordKey, keys.vaultId, a.id, rec.keyEpoch, sealed), a.content);
 });

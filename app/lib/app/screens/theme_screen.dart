@@ -54,6 +54,7 @@ class ThemeScreen extends StatelessWidget {
                   selected: controller.accent == i,
                   label: tr('Màu nhấn {p0}', {'p0': i + 1}),
                   child: InkResponse(
+                    mouseCursor: WidgetStateMouseCursor.clickable,
                     onTap: () => controller.setAccent(i),
                     child: Container(
                       width: 48,

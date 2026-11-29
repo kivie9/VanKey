@@ -63,16 +63,36 @@ export const refresh = (refreshToken: string) => postJson<Session>('/auth/refres
 
 export const logout = (accessToken: string) => postJson<void>('/auth/logout', {}, accessToken);
 
-export type VaultFetch = { status: 'ok'; bytes: Uint8Array; etag: string } | { status: 'unchanged' } | { status: 'none' };
+export interface VaultInfo {
+  vaultId: string;
+  header: unknown;
+  headerVersion: number;
+  keyEpoch: number;
+  seq: number;
+}
+export interface ChangesPage {
+  records: { id: string; rev: number; seq: number; blob: string }[];
+  next: number;
+  more: boolean;
+}
 
-export async function getVault(accessToken: string, etag?: string): Promise<VaultFetch> {
-  const headers: Record<string, string> = { authorization: `Bearer ${accessToken}` };
-  if (etag) headers['if-none-match'] = etag;
-  const res = await call('/vault', { method: 'GET', headers });
-  if (res.status === 304) return { status: 'unchanged' };
-  if (res.status === 404) return { status: 'none' };
+async function get(path: string, accessToken: string): Promise<Response> {
+  return call(path, { method: 'GET', headers: { authorization: `Bearer ${accessToken}` } });
+}
+
+/** `null` nếu tài khoản chưa có kho. */
+export async function getVaultInfo(accessToken: string): Promise<VaultInfo | null> {
+  const res = await get('/v2/vault', accessToken);
+  if (res.ok) return (await res.json()) as VaultInfo;
+  const error = await toError(res);
+  if (res.status === 404 && error.code === 'no_vault') return null;
+  throw error;
+}
+
+export async function getChanges(accessToken: string, since: number): Promise<ChangesPage> {
+  const res = await get(`/v2/changes?since=${since}`, accessToken);
   if (!res.ok) throw await toError(res);
-  return { status: 'ok', bytes: new Uint8Array(await res.arrayBuffer()), etag: res.headers.get('etag') ?? '' };
+  return (await res.json()) as ChangesPage;
 }
 
 /** Tên thiết bị hiện trong danh sách thiết bị của tài khoản. */

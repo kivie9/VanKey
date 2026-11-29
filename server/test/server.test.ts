@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createHandler, ACCESS_TTL, MAX_VAULT_BYTES, REFRESH_REUSE_GRACE, TERMS_VERSION } from '../src/handler.ts';
+import { createHandler, ACCESS_TTL, REFRESH_REUSE_GRACE, TERMS_VERSION } from '../src/handler.ts';
 import type { Config } from '../src/handler.ts';
 import { MemoryStore } from '../src/memory_store.ts';
 import { toBase64, randomBytes } from '../src/util.ts';
@@ -34,7 +34,6 @@ function setup(over: Partial<Config> = {}) {
 }
 
 const authKey = (seed = 1) => toBase64(new Uint8Array(32).fill(seed));
-const vaultBytes = (n = 100, fill = 7) => new Uint8Array(n).fill(fill);
 
 async function register(s: ReturnType<typeof setup>, username = USER, key = authKey()) {
   const r = await s.call('POST', '/auth/register', { body: { termsVersion: TERMS_VERSION, username, authKey: key, deviceName: 'Điện thoại' } });
@@ -233,7 +232,7 @@ test('thu hồi thiết bị: thiết bị đó mất quyền NGAY, kể cả ac
   const del = await s.call('DELETE', `/devices/${b.deviceId}`, { token: a.accessToken });
   assert.equal(del.status, 204);
 
-  assert.equal((await s.call('GET', '/vault', { token: b.accessToken })).status, 401);
+  assert.equal((await s.call('GET', '/v2/vault', { token: b.accessToken })).status, 401);
   assert.equal((await s.call('POST', '/auth/refresh', { body: { refreshToken: b.refreshToken } })).status, 401);
   assert.equal((await s.call('GET', '/devices', { token: a.accessToken })).status, 200);
 });
@@ -252,70 +251,6 @@ test('đăng xuất thu hồi thiết bị hiện tại', async () => {
   const a = (await register(s)).body;
   assert.equal((await s.call('POST', '/auth/logout', { token: a.accessToken })).status, 204);
   assert.equal((await s.call('GET', '/devices', { token: a.accessToken })).status, 401);
-});
-
-test('kho: chưa có → 404; tạo mới → v1; đọc lại đúng byte và ETag', async () => {
-  const s = setup();
-  const a = (await register(s)).body;
-  assert.equal((await s.call('GET', '/vault', { token: a.accessToken })).status, 404);
-
-  const put = await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-none-match': '*' }, raw: vaultBytes(100, 5) });
-  assert.equal(put.status, 200);
-  assert.equal(put.headers.get('etag'), '"v1"');
-
-  const get = await s.call('GET', '/vault', { token: a.accessToken });
-  assert.equal(get.status, 200);
-  assert.equal(get.headers.get('etag'), '"v1"');
-  assert.deepEqual(new Uint8Array(await get.arrayBuffer()), vaultBytes(100, 5));
-
-  const cached = await s.call('GET', '/vault', { token: a.accessToken, headers: { 'if-none-match': '"v1"' } });
-  assert.equal(cached.status, 304);
-});
-
-test('kho: If-Match đúng → tăng phiên bản; lệch → 409 kèm phiên bản hiện tại và không ghi đè', async () => {
-  const s = setup();
-  const a = (await register(s)).body;
-  await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-none-match': '*' }, raw: vaultBytes(64, 1) });
-
-  const ok = await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-match': '"v1"' }, raw: vaultBytes(64, 2) });
-  assert.equal(ok.status, 200);
-  assert.equal(((await ok.json()) as any).version, 2);
-
-  const stale = await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-match': '"v1"' }, raw: vaultBytes(64, 3) });
-  assert.equal(stale.status, 409);
-  assert.equal(((await stale.json()) as any).version, 2);
-
-  const now = await s.call('GET', '/vault', { token: a.accessToken });
-  assert.deepEqual(new Uint8Array(await now.arrayBuffer()), vaultBytes(64, 2));
-});
-
-test('kho: tạo mới khi đã có → 409; thiếu điều kiện → 428; quá lớn → 413; quá ngắn → 400', async () => {
-  const s = setup();
-  const a = (await register(s)).body;
-  await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-none-match': '*' }, raw: vaultBytes(64) });
-  assert.equal((await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-none-match': '*' }, raw: vaultBytes(64) })).status, 409);
-  assert.equal((await s.call('PUT', '/vault', { token: a.accessToken, raw: vaultBytes(64) })).status, 428);
-  assert.equal((await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-match': '"v1"' }, raw: vaultBytes(MAX_VAULT_BYTES + 1) })).status, 413);
-  assert.equal((await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-match': '"v1"' }, raw: vaultBytes(5) })).status, 400);
-});
-
-test('hai máy ghi cùng lúc: đúng một máy thắng, máy kia nhận 409', async () => {
-  const s = setup();
-  const a = (await register(s)).body;
-  await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-none-match': '*' }, raw: vaultBytes(64, 1) });
-  const [x, y] = await Promise.all([
-    s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-match': '"v1"' }, raw: vaultBytes(64, 2) }),
-    s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-match': '"v1"' }, raw: vaultBytes(64, 3) }),
-  ]);
-  assert.deepEqual([x.status, y.status].sort(), [200, 409]);
-});
-
-test('kho của mỗi tài khoản tách biệt', async () => {
-  const s = setup();
-  const a = (await register(s)).body;
-  const b = (await register(s, 'kia.nguyen', authKey(2))).body;
-  await s.call('PUT', '/vault', { token: a.accessToken, headers: { 'if-none-match': '*' }, raw: vaultBytes(64, 1) });
-  assert.equal((await s.call('GET', '/vault', { token: b.accessToken })).status, 404);
 });
 
 test('đầu vào rác không làm sập: JSON hỏng, thiếu trường, authKey sai độ dài, đường dẫn lạ', async () => {
@@ -340,12 +275,6 @@ test('mật khẩu gốc/authKey không bao giờ nằm trong dữ liệu lưu (
   assert.equal(u.pwHash!.length, 32);
   const d = [...s.store.devices.values()][0];
   assert.ok(/^[0-9a-f]{64}$/.test(d.refreshHash), 'chỉ lưu hash của refresh token');
-});
-
-test('MemoryStore nguyên tử: tạo kho đồng thời chỉ một bên thành công', async () => {
-  const store = new MemoryStore();
-  const [a, b] = await Promise.all([store.putVault('u', null, randomBytes(40), 1), store.putVault('u', null, randomBytes(40), 1)]);
-  assert.equal([a, b].filter((r) => r.ok).length, 1);
 });
 
 // ---------------- Đăng ký mở, có giới hạn ----------------
@@ -498,8 +427,8 @@ test('đổi mật khẩu: cần đúng mật khẩu hiện tại; sau đó ch�
   assert.equal(ok.status, 204);
   assert.equal((await login(s, authKey())).status, 401);
   assert.equal((await login(s, authKey(2))).status, 200);
-  assert.equal((await s.call('GET', '/vault', { token: other.accessToken })).status, 401, 'thiết bị khác bị gỡ ngay');
-  assert.equal((await s.call('GET', '/vault', { token: a.accessToken })).status, 404, 'thiết bị đang đổi vẫn dùng được (chưa có kho → 404)');
+  assert.equal((await s.call('GET', '/v2/vault', { token: other.accessToken })).status, 401, 'thiết bị khác bị gỡ ngay');
+  assert.equal((await s.call('GET', '/v2/vault', { token: a.accessToken })).status, 404, 'thiết bị đang đổi vẫn dùng được (chưa có kho → 404)');
 });
 
 test('đổi mật khẩu: thiếu token → 401; newAuthKey sai độ dài → 400; sai mật khẩu nhiều lần bị khóa', async () => {
@@ -515,7 +444,8 @@ test('đổi mật khẩu: thiếu token → 401; newAuthKey sai độ dài → 
 test('xóa tài khoản: cần đúng mật khẩu; xóa hẳn kho, thiết bị, tài khoản; tên đăng nhập dùng lại được', async () => {
   const s = setup();
   const a = (await register(s)).body;
-  await s.call('PUT', '/vault', { token: a.accessToken, raw: vaultBytes(), headers: { 'if-none-match': '*' } });
+  await s.call('POST', '/v2/vault', { token: a.accessToken, body: { header: { vaultId: 'v1', keyslots: [{ id: 's' }] } } });
+  assert.equal(s.store.vaults.size, 1);
 
   assert.equal((await s.call('DELETE', '/account', { token: a.accessToken, body: { authKey: authKey(9) } })).status, 403);
   assert.equal(s.store.users.size, 1);
@@ -524,7 +454,7 @@ test('xóa tài khoản: cần đúng mật khẩu; xóa hẳn kho, thiết bị
   assert.equal(s.store.users.size, 0);
   assert.equal(s.store.vaults.size, 0);
   assert.equal(s.store.devices.size, 0);
-  assert.equal((await s.call('GET', '/vault', { token: a.accessToken })).status, 401);
+  assert.equal((await s.call('GET', '/v2/vault', { token: a.accessToken })).status, 401);
   assert.equal((await login(s, authKey())).status, 401);
   assert.equal((await register(s)).res.status, 200, 'tên đã giải phóng');
 });

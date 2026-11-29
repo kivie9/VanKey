@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../vault_controller.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/reauth.dart';
 import '../widgets/ui.dart';
 import '../widgets/form_layout.dart';
 import '../i18n.dart';
@@ -34,7 +35,8 @@ class TrashScreen extends StatelessWidget {
                           ],
                         ),
                       );
-                      if (ok == true) controller.emptyTrash();
+                      if (ok != true || !context.mounted) return;
+                      if (await ensureVerified(context, controller)) controller.emptyTrash();
                     },
                     child: Text(tr('Dọn sạch')),
                   ),
@@ -66,7 +68,8 @@ class TrashScreen extends StatelessWidget {
                                   ],
                                 ),
                               );
-                              if (ok == true) controller.purge(i);
+                              if (ok != true || !context.mounted) return;
+                              if (await ensureVerified(context, controller)) controller.purge(i);
                             },
                           ),
                         ]),

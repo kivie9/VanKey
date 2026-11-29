@@ -130,13 +130,14 @@ Future<String?> pickGroup(
                       label: Text(tr('Quản lý')),
                       onPressed: () async {
                         await manageGroups(ctx, c);
-                        if (ctx.mounted)
+                        if (ctx.mounted) {
                           Navigator.pop(
                             ctx,
                             current.isNotEmpty && !c.groups.contains(current)
                                 ? ''
                                 : null,
                           );
+                        }
                       },
                     ),
                   ],
@@ -176,8 +177,9 @@ Future<String?> pickGroup(
                           title: tr('Thẻ mới'),
                           confirmLabel: tr('Tạo'),
                         );
-                        if (name != null && ctx.mounted)
+                        if (name != null && ctx.mounted) {
                           Navigator.pop(ctx, name);
+                        }
                       },
                     ),
                   ],
@@ -276,8 +278,9 @@ Future<void> manageGroups(BuildContext context, VaultController c) {
                                       title: tr('Đổi tên thẻ'),
                                       confirmLabel: tr('Lưu'),
                                     );
-                                    if (name != null && name != g)
+                                    if (name != null && name != g) {
                                       c.renameGroup(g, name);
+                                    }
                                   },
                                 ),
                                 IconButton(
@@ -362,6 +365,7 @@ Future<void> _pickTagColor(
                 children: [
                   for (final col in TagPalette.colors)
                     InkWell(
+                      mouseCursor: WidgetStateMouseCursor.clickable,
                       customBorder: const CircleBorder(),
                       onTap: () => c.setTagColor(name, col),
                       child: Container(

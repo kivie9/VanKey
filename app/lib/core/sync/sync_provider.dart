@@ -30,8 +30,14 @@ final class SyncAuthException implements Exception {
   String toString() => 'SyncAuthException: $message';
 }
 
-/// Nơi lưu bản mã hóa của kho: Google Drive, Cloudflare, thư mục cục bộ... Chỉ thấy byte đã mã hóa.
-abstract interface class SyncProvider {
+/// Một nơi đồng bộ. Có hai kiểu: cả kho một file ([SyncProvider]) và từng mục một dòng (`RecordStore`).
+abstract interface class SyncBackend {
+  String get name;
+}
+
+/// Nơi lưu bản mã hóa của kho dạng **một file**: Google Drive, thư mục cục bộ... Chỉ thấy byte đã mã hóa.
+abstract interface class SyncProvider implements SyncBackend {
+  @override
   String get name;
 
   /// `null` nếu chưa có kho trên nơi đồng bộ.

@@ -38,14 +38,26 @@ class VanKeyApp extends StatefulWidget {
 
 class _VanKeyAppState extends State<VanKeyApp> with WidgetsBindingObserver {
   final _controller = VaultController();
-  final _nav = GlobalKey<NavigatorState>();
+  var _nav = GlobalKey<NavigatorState>();
+  String? _navLang;
   Phase _lastPhase = Phase.loading;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _controller.init();
+    // Giữ lại khung hình đầu tới khi biết giao diện đã chọn: vẽ sớm sẽ lóe nền sáng mặc định trước khi sang tối.
+    // Trên Windows, cửa sổ cũng chỉ hiện khi có khung hình đầu.
+    WidgetsBinding.instance.deferFirstFrame();
+    var held = true;
+    void showFirstFrame() {
+      if (!held) return;
+      held = false;
+      WidgetsBinding.instance.allowFirstFrame();
+    }
+
+    // whenComplete: khởi động lỗi giữa chừng cũng không để cửa sổ ẩn mãi.
+    _controller.init(onSettingsLoaded: showFirstFrame).whenComplete(showFirstFrame);
     _controller.addListener(() {
       // Khóa kho hoặc đăng xuất thì đóng mọi màn đang mở (chi tiết, sửa, cài đặt...).
       if (_controller.phase != Phase.unlocked && _lastPhase == Phase.unlocked) {
@@ -81,6 +93,12 @@ class _VanKeyAppState extends State<VanKeyApp> with WidgetsBindingObserver {
         listenable: _controller,
         builder: (context, _) {
           Lang.set(Lang.resolve(_controller.language, WidgetsBinding.instance.platformDispatcher.locale.languageCode));
+          // Navigator phải đổi khóa cùng MaterialApp: giữ GlobalKey cũ thì nó được chuyển sang cây mới cùng các
+          // màn cũ, và app kẹt ở vòng quay khởi động khi ngôn ngữ đã lưu khác ngôn ngữ hệ thống.
+          if (_navLang != Lang.current) {
+            _navLang = Lang.current;
+            _nav = GlobalKey<NavigatorState>();
+          }
           return MaterialApp(
           key: ValueKey(Lang.current), // đổi ngôn ngữ thì dựng lại toàn bộ để mọi chữ cập nhật
           navigatorKey: _nav,

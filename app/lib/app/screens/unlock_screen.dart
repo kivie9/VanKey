@@ -40,26 +40,32 @@ class _UnlockScreenState extends State<UnlockScreen> {
     if (ok) _text.clear();
   }
 
-  Future<void> _reset(BuildContext context) async {
+  Future<void> _switchAccount(BuildContext context) async {
+    final synced = widget.controller.hasSyncedCopy;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr('Xóa toàn bộ kho?')),
-        content: Text(tr('Mọi mật khẩu, mã 2FA và ghi chú trong kho này sẽ mất vĩnh viễn, không khôi phục được. Chỉ làm khi bạn chắc chắn không cần dữ liệu đó.')),
+        title: Text(tr('Đổi tài khoản?')),
+        content: Text(synced
+            ? tr('Kho sẽ được gỡ khỏi máy này để đăng nhập tài khoản khác. Dữ liệu đã đồng bộ vẫn còn; thay đổi chưa kịp đồng bộ sẽ mất.')
+            : tr('Kho này chỉ nằm trên máy, chưa đồng bộ tài khoản nào. Đổi tài khoản sẽ làm mất vĩnh viễn mọi dữ liệu trong kho.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red), onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Xóa hết'))),
+          FilledButton(
+            style: synced ? null : FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('Đổi tài khoản')),
+          ),
         ],
       ),
     );
-    if (ok == true) await widget.controller.resetVault();
+    if (ok == true) await widget.controller.switchAccount();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
     final text = Theme.of(context).textTheme;
-    final colors = AppColors.of(context);
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) => AuthShell(children: [
@@ -111,9 +117,8 @@ class _UnlockScreenState extends State<UnlockScreen> {
           child: Text(_recovery ? tr('Dùng mật khẩu') : tr('Quên mật khẩu? Dùng mã khôi phục')),
         ),
         TextButton(
-          onPressed: c.busy ? null : () => _reset(context),
-          style: TextButton.styleFrom(foregroundColor: colors.danger),
-          child: Text(tr('Xóa kho và bắt đầu lại')),
+          onPressed: c.busy ? null : () => _switchAccount(context),
+          child: Text(tr('Đổi tài khoản')),
         ),
       ]),
     );

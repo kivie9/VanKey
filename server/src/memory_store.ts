@@ -1,10 +1,12 @@
-import type { Attempt, Device, PutResult, Store, User, VaultRow } from './store.ts';
+import type { Attempt, Device, RecordChange, Store, Usage, User, VaultMeta, VaultRecord, WriteResult } from './store.ts';
 
 /** Lưu trong bộ nhớ: cho test và chạy thử cục bộ. Mọi thay đổi chạy đồng bộ nên tự nhiên là nguyên tử. */
 export class MemoryStore implements Store {
   users = new Map<string, User>();
   devices = new Map<string, Device>();
-  vaults = new Map<string, VaultRow>();
+  vaults = new Map<string, VaultMeta>();
+  /** userId -> (recordId -> dòng). */
+  records = new Map<string, Map<string, VaultRecord>>();
   attempts = new Map<string, Attempt & { updatedAt: number }>();
 
   async userByUsername(username: string): Promise<User | null> {
@@ -33,6 +35,7 @@ export class MemoryStore implements Store {
 
   async deleteUser(userId: string): Promise<void> {
     this.vaults.delete(userId);
+    this.records.delete(userId);
     for (const [id, d] of this.devices) if (d.userId === userId) this.devices.delete(id);
     this.users.delete(userId);
   }
@@ -69,22 +72,58 @@ export class MemoryStore implements Store {
     for (const d of this.devices.values()) if (d.userId === userId && d.id !== keepId) d.revoked = true;
   }
 
-  async getVault(userId: string): Promise<VaultRow | null> {
+  async getVaultMeta(userId: string): Promise<VaultMeta | null> {
     const v = this.vaults.get(userId);
-    return v ? { ...v, blob: new Uint8Array(v.blob) } : null;
+    return v ? { ...v } : null;
   }
 
-  async putVault(userId: string, expected: number | null, blob: Uint8Array, now: number): Promise<PutResult> {
-    const cur = this.vaults.get(userId);
-    if (expected === null) {
-      if (cur) return { ok: false, current: cur.version };
-      this.vaults.set(userId, { userId, version: 1, blob: new Uint8Array(blob), updatedAt: now });
-      return { ok: true, version: 1 };
+  async createVaultMeta(userId: string, vaultId: string, header: string): Promise<boolean> {
+    if (this.vaults.has(userId)) return false;
+    this.vaults.set(userId, { userId, vaultId, header, headerVersion: 1, keyEpoch: 1, seq: 0 });
+    return true;
+  }
+
+  async updateVaultHeader(userId: string, expectedVersion: number, header: string): Promise<boolean> {
+    const v = this.vaults.get(userId);
+    if (!v || v.headerVersion !== expectedVersion) return false;
+    v.header = header;
+    v.headerVersion += 1;
+    return true;
+  }
+
+  async usage(userId: string, ids: string[]): Promise<Usage> {
+    const out: Usage = { count: 0, bytes: 0, matched: 0, matchedBytes: 0 };
+    for (const r of this.records.get(userId)?.values() ?? []) {
+      out.count += 1;
+      out.bytes += r.blob.length;
+      if (ids.includes(r.id)) {
+        out.matched += 1;
+        out.matchedBytes += r.blob.length;
+      }
     }
-    if (!cur || cur.version !== expected) return { ok: false, current: cur?.version ?? null };
-    const version = cur.version + 1;
-    this.vaults.set(userId, { userId, version, blob: new Uint8Array(blob), updatedAt: now });
-    return { ok: true, version };
+    return out;
+  }
+
+  async changesSince(userId: string, since: number, limit: number): Promise<VaultRecord[]> {
+    return [...(this.records.get(userId)?.values() ?? [])]
+      .filter((r) => r.seq > since)
+      .sort((a, b) => a.seq - b.seq)
+      .slice(0, limit)
+      .map((r) => ({ ...r, blob: new Uint8Array(r.blob) }));
+  }
+
+  async writeRecords(userId: string, keyEpoch: number, changes: RecordChange[], _now: number): Promise<WriteResult[]> {
+    const meta = this.vaults.get(userId);
+    const rows = this.records.get(userId) ?? new Map<string, VaultRecord>();
+    this.records.set(userId, rows);
+    return changes.map((c) => {
+      const cur = rows.get(c.id);
+      if (!meta || meta.keyEpoch !== keyEpoch || (cur?.rev ?? 0) !== c.expectedRev) return { id: c.id, ok: false, rev: cur?.rev ?? 0 };
+      meta.seq += 1;
+      const rev = c.expectedRev + 1;
+      rows.set(c.id, { id: c.id, rev, seq: meta.seq, blob: new Uint8Array(c.blob) });
+      return { id: c.id, ok: true, rev };
+    });
   }
 
   async getAttempt(key: string): Promise<Attempt> {

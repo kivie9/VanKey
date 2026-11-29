@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/security/duplicates.dart';
 import '../vault_controller.dart';
 import '../widgets/common.dart';
+import '../widgets/reauth.dart';
 import '../widgets/form_layout.dart';
 import '../i18n.dart';
 
@@ -16,7 +17,9 @@ class DuplicatesScreen extends StatelessWidget {
         DuplicateKind.sharedPassword => tr('Dùng chung một mật khẩu'),
       };
 
-  void _merge(BuildContext context, DuplicateGroup g) {
+  Future<void> _merge(BuildContext context, DuplicateGroup g) async {
+    // Gộp là sửa một mục và đưa các mục còn lại vào thùng rác.
+    if (!await ensureVerified(context, controller) || !context.mounted) return;
     final out = mergeDuplicateGroup(g, clock: controller.clock);
     controller.mutate((d) {
       var r = d.upsert(out.kept);

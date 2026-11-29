@@ -92,7 +92,7 @@ final class ImportedItem {
       custom.add(Field(key: 'notes', value: notes, secret: true, kind: 'multiline'));
     }
 
-    return Item.create(
+    final item = Item.create(
       type: itemType,
       title: title.isEmpty ? (totp?.title ?? url) : title,
       clock: clock,
@@ -103,7 +103,10 @@ final class ImportedItem {
       favorite: favorite,
       now: now,
       random: random,
-    );
+    );    if (itemType != ItemType.note) return item;
+    // Ghi chú nhập từ trình quản lý mật khẩu khác có thể chứa bí mật: giữ ở chế độ bảo mật.
+    return item.copyWith(fields: [for (final f in item.fields) f.key == 'content' ? f.copyWith(secret: true) : f]);
+
   }
 }
 

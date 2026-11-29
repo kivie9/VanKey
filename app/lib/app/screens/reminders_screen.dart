@@ -5,6 +5,7 @@ import '../notification_service.dart';
 import '../vault_controller.dart';
 import '../widgets/common.dart';
 import '../widgets/form_layout.dart';
+import '../widgets/reauth.dart';
 import 'item_detail_screen.dart';
 import 'item_editor_screen.dart';
 import '../i18n.dart';
@@ -12,6 +13,15 @@ import '../i18n.dart';
 class RemindersScreen extends StatelessWidget {
   const RemindersScreen({super.key, required this.controller});
   final VaultController controller;
+
+  Future<void> _edit(BuildContext context, String id) async {
+    if (!await ensureVerified(context, controller) || !context.mounted) return;
+    final item = controller.data.byId(id);
+    if (item == null || item.inTrash) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => ItemEditorScreen(controller: controller, existing: item)),
+    );
+  }
 
   static String _kind(AlertKind k) => switch (k) {
         AlertKind.passwordExpiry => tr('Đổi mật khẩu'),
@@ -90,9 +100,7 @@ class RemindersScreen extends StatelessWidget {
                         if (a.kind == AlertKind.passwordExpiry)
                           FilledButton.tonal(
                             style: _compact,
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => ItemEditorScreen(controller: controller, existing: a.item)),
-                            ),
+                            onPressed: () => _edit(context, a.item.id),
                             child: Text(tr('Đổi mật khẩu')),
                           ),
                         TextButton(
