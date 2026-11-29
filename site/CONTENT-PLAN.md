@@ -108,7 +108,7 @@ Google Play requires a **web page** (not only inside the app) that explains how 
 A dedicated email, optional PGP key, response time commitment, scope (app, server, file format), and a request not to publish before a fix. Include the file `public/.well-known/security.txt` and `docs/SECURITY.md` with the same content.
 
 ### 11. Licences and credits
-- VanKey's own licence (**not chosen yet**, see the questions below)
+- VanKey's own licence: AGPL-3.0-only (the VanKey name and logo are not licensed)
 - Fonts in the app (Inter, Space Grotesk, JetBrains Mono, OFL) and on the site (Geist, OFL)
 - Simple Icons (CC0) and a note: service logos are trademarks of their owners and are used only for recognition
 - Main libraries: Flutter, cryptography, Three.js, GSAP, Astro
@@ -130,7 +130,7 @@ A dedicated email, optional PGP key, response time commitment, scope (app, serve
 ## Checklist before going public
 
 - [ ] A dedicated contact email for VanKey
-- [ ] Choose a licence, add `LICENSE` in the repo root
+- [x] Choose a licence, add `LICENSE` in the repo root
 - [ ] Privacy and Delete account pages are live at fixed URLs (Play Console needs these URLs)
 - [ ] Fill in the **Data safety** section in Play Console to match the Privacy page
 - [ ] Microsoft Store (if published): privacy policy URL, description, screenshots
@@ -139,7 +139,7 @@ A dedicated email, optional PGP key, response time commitment, scope (app, serve
 
 ## Open questions
 
-- **Source licence:** GPL-3.0 (others who modify it must publish their code, like Bitwarden/Aegis), MIT/Apache-2.0 (more freedom), or keep it private and not open source
+- **Source licence:** AGPL-3.0-only (decided)
 - **Public repo or not:** affects links to the specification and threat model, "edit on GitHub", and the update-check button (with a private repo, `api.github.com` does not return releases to strangers)
 - **Who runs the public server:** if you open registration to others, you are the holder of their data and need full Privacy and Delete account pages; if only for personal use, you can state that "the server is only for invited people"
 - **Domain:** https://vankey.onigix.com (decided)

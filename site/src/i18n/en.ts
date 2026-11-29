@@ -127,6 +127,7 @@ export const en: Dict = {
     get: 'Get it on GitHub',
     source: 'Source code and build steps',
     version: 'Version in source',
+    official: 'The only official sources are this website and GitHub kivie9/VanKey. Do not install builds from anywhere else.',
   },
   footer: {
     tagline: 'An end-to-end encrypted vault for passwords and 2FA codes.',

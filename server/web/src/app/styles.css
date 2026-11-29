@@ -178,6 +178,13 @@ h2 {
 .brand .logo {
   font-size: 22px;
 }
+.brand-source {
+  display: inline-block;
+  margin-top: 16px;
+  color: inherit;
+  font-size: 0.875rem;
+}
+
 .brand-title {
   margin: 28px 0 0;
   max-width: 14em;

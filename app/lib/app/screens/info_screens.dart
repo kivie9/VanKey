@@ -181,12 +181,20 @@ class AboutScreen extends StatelessWidget {
         const _UpdateTile(),
         ListTile(
           contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.code),
+          title: Text(tr('Mã nguồn')),
+          subtitle: const Text('AGPL-3.0-only'),
+          onTap: () => launchUrl(sourcePage, mode: LaunchMode.externalApplication),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.description_outlined),
           title: Text(tr('Giấy phép mã nguồn mở')),
           onTap: () => showLicensePage(
             context: context,
             applicationName: 'VanKey',
             applicationVersion: appVersion,
+            applicationLegalese: '© 2026 VanKey · AGPL-3.0-only',
           ),
         ),
       ],

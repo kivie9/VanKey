@@ -89,6 +89,9 @@ export function AuthLayout({ logo, children }: { logo: ComponentChildren; childr
               <li key={p}>{p}</li>
             ))}
           </ul>
+          <a class="brand-source" href="https://github.com/kivie9/VanKey" target="_blank" rel="noopener noreferrer">
+            Mã nguồn trên GitHub (AGPL-3.0)
+          </a>
         </div>
         <Illustration />
       </aside>

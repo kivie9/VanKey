@@ -1,6 +1,7 @@
 {
   "name": "vankey-interop-check",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "Đối chiếu kết quả mật mã của Dart với libsodium độc lập. Chỉ dùng để kiểm tra, không đóng gói vào app.",
   "scripts": {
     "check": "node check.js"

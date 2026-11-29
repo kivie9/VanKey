@@ -36,7 +36,7 @@ Each line: **decision, reason, date, status.** Status: `locked` (decided), `prop
 | Does Windows need a notification when the app is fully closed? | Run in the background in the system tray, or a scheduled MSIX | M6 |
 | Final Argon2id parameters | Expected 3 passes, 64 MiB; confirm by measurement | M0 |
 | Cloudflare replaces Drive or runs alongside it | Alongside | M4 |
-| Source code license | Not chosen | M7 |
+| Source code license | `AGPL-3.0-only` (decided 2026-11-29) | M7 |
 | Windows distribution: self-signed MSIX or Microsoft Store | Self-signed for personal use | M7 |
 
 ## Installed environment

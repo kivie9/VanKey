@@ -125,6 +125,7 @@ export const vi = {
     get: 'Tải từ GitHub',
     source: 'Mã nguồn và cách tự build',
     version: 'Phiên bản trong mã nguồn',
+    official: 'Nguồn chính thức duy nhất: trang này và GitHub kivie9/VanKey. Đừng cài bản lấy từ nơi khác.',
   },
   footer: {
     tagline: 'Kho mật khẩu và mã 2FA mã hóa đầu cuối.',

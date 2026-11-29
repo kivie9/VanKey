@@ -6,6 +6,7 @@ import 'dart:io';
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'dev');
 
 const releasesRepo = 'kivie9/VanKey';
+final sourcePage = Uri.https('github.com', '/$releasesRepo');
 final releasesPage = Uri.https('github.com', '/$releasesRepo/releases/latest');
 
 class ReleaseInfo {

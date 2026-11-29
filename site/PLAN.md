@@ -160,7 +160,7 @@ Alternative if you do not want to connect the repo: `npx wrangler pages deploy s
 - **The hero shape is the V-shield**, not the key: `vankey-logo.svg` and the app have switched to this logo. The favicon also comes from `docs/brand`, not the old key icon in `docs/branding`.
 - **Screenshots** are built from the app's real UI code with sample data (`app/tool/site_screenshots_test.dart`), not captured on a device, so the real vault is never touched.
 - Added `Page.astro` (shared layout for both languages), `Screens.astro`, `scripts/totp-demo.ts`.
-- The footer does not show a licence yet because the repo has no LICENSE file.
+- The footer does not show a licence yet. The repo is licensed under AGPL-3.0-only.
 - Secondary text colour in light mode is slightly darker than in the app, to reach 4.5:1 contrast.
 - Astro is pinned to 7.4.1 because newer versions need Node 22.23.4. `npm audit` still reports a moderate warning about dynamic route names and the Node adapter; this static site uses neither.
 

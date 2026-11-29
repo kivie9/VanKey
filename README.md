@@ -9,6 +9,10 @@ A replacement for Google Authenticator that can import directly from it.
 - Quick user guide: [docs/guide/user-guide.md](docs/guide/user-guide.md) · Operations notes: [docs/operations/operations-notes.md](docs/operations/operations-notes.md)
 - Changelog: [CHANGELOG.md](docs/project/CHANGELOG.md) · Printable recovery sheet: [docs/guide/recovery-sheet.md](docs/guide/recovery-sheet.md) · Website: [site/PLAN.md](site/PLAN.md)
 
+## Official downloads
+
+The only official sources are [vankey.onigix.com](https://vankey.onigix.com) and [github.com/kivie9/VanKey](https://github.com/kivie9/VanKey). Do not install builds from anywhere else: a modified password manager can steal everything in your vault.
+
 ## Structure
 
 ```
@@ -36,3 +40,13 @@ dart run tool/import_check.dart <file> --titles --codes   # test the importer wi
 **Signing an Android release:** run `app/scripts/create-android-signing-key.cmd` once to create the key (stored in `%USERPROFILE%\vankey-signing`) and `app/android/key.properties`. Without a key, local builds are signed with the debug key (with a warning), and CI stops completely. Keep the `.jks` file and its password somewhere safe: if you lose them, you can no longer publish updates over an installed release.
 
 Note: the project lives on a different drive from the pub cache, so `android/gradle.properties` sets `kotlin.incremental=false`.
+
+## License
+
+Copyright (c) 2026 VanKey.
+
+VanKey is licensed under the [GNU Affero General Public License v3.0](LICENSE), version 3 only (`AGPL-3.0-only`). It comes with no warranty. Third-party components, such as libraries and the bundled fonts, keep their own licenses.
+
+The license does not grant permission to use the VanKey name or logo for other people's versions. If you distribute a modified version or run it as a service, give it a different name and logo.
+
+To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md).
