@@ -114,6 +114,15 @@ final class ParsedVaultFile {
 /// Mã hóa/giải mã định dạng `.vkv`. Đặc tả: `docs/technical/vault-format.md`.
 abstract final class VaultFileCodec {
   static const magic = [0x56, 0x4B, 0x56, 0x31]; // "VKV1"
+
+  /// File bắt đầu bằng magic của kho VanKey (chưa nói gì về việc nó còn nguyên vẹn).
+  static bool looksLikeVault(List<int> bytes) {
+    if (bytes.length < magic.length) return false;
+    for (var i = 0; i < magic.length; i++) {
+      if (bytes[i] != magic[i]) return false;
+    }
+    return true;
+  }
   static const formatVersion = 1;
   static const maxHeaderBytes = 64 * 1024;
   static const maxFileBytes = 16 * 1024 * 1024;

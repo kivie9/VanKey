@@ -43,7 +43,7 @@ class HelpScreen extends StatelessWidget {
       (
         tr('Sao lưu thế nào?'),
         tr(
-          'Cài đặt → Dữ liệu → Xuất và sao lưu → Sao lưu mã hóa. File chỉ mở lại được bằng mật khẩu hoặc mã khôi phục.',
+          'Cài đặt → Dữ liệu → Xuất và sao lưu → Sao lưu mã hóa. File chỉ mở lại được bằng mật khẩu hoặc mã khôi phục. Để khôi phục: Nhập dữ liệu → Chọn file .vkv.',
         ),
       ),
       (
@@ -79,7 +79,7 @@ class HelpScreen extends StatelessWidget {
       (
         tr('Kho đồng bộ được bao nhiêu mục?'),
         tr(
-          'Máy chủ VanKey nhận kho tối đa khoảng 1,5 MB, tức vài nghìn mục. Khi vượt giới hạn, việc đồng bộ lên máy chủ sẽ báo lỗi, còn dữ liệu trên máy vẫn an toàn.',
+          'Máy chủ VanKey nhận tối đa 5.000 mục và khoảng 10 MB cho mỗi tài khoản. Khi vượt giới hạn, việc đồng bộ lên máy chủ sẽ báo lỗi, còn dữ liệu trên máy vẫn an toàn.',
         ),
       ),
     ];

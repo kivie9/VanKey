@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../core/crypto/calibrate.dart';
 import '../core/crypto/kdf.dart';
 import '../core/crypto/recovery_key.dart';
+import '../core/errors.dart';
 import '../core/sync/cloudflare_sync.dart';
 import '../core/vault/vault_session.dart';
 
@@ -46,3 +47,23 @@ Future<VaultSession> isoRewrap(VaultSession session, String passphrase, Argon2Pa
 Future<String> isoAuthKey(String username, String password) => Isolate.run(() => CloudflareApi.deriveAuthKey(username, password));
 
 Future<String> isoLegacyAuthKey(String username, String password) => Isolate.run(() => CloudflareApi.deriveLegacyAuthKey(username, password));
+
+/// Mở một file sao lưu bằng mật khẩu kho hoặc mã khôi phục (của lúc tạo file) và trả về dữ liệu bên trong.
+/// Không khớp cả hai → [AuthenticationFailedException]. Vault key của file bị xóa ngay trong isolate.
+Future<Map<String, dynamic>> isoReadBackup(Uint8List bytes, String secret) => Isolate.run(() async {
+      VaultSession session;
+      try {
+        session = await VaultSession.openWithPassphrase(bytes, secret);
+      } on AuthenticationFailedException {
+        final RecoveryKey key;
+        try {
+          key = RecoveryKey.parse(secret);
+        } on InvalidInputException {
+          throw const AuthenticationFailedException();
+        }
+        session = await VaultSession.openWithRecoveryKey(bytes, key);
+      }
+      final payload = session.payload;
+      session.close();
+      return payload;
+    });

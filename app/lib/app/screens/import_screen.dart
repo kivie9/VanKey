@@ -8,11 +8,13 @@ import '../../core/errors.dart';
 import '../../core/import_export/imported_item.dart';
 import '../../core/import_export/extra_importers.dart';
 import '../../core/import_export/importers.dart';
+import '../../core/vault/vault_file.dart';
 import '../i18n.dart';
 import '../theme.dart';
 import '../vault_controller.dart';
 import '../widgets/common.dart';
 import '../widgets/form_layout.dart';
+import 'restore_screen.dart';
 
 /// Khối ví dụ định dạng: nền nhạt, chữ đơn cách để chép được.
 class _ExampleBox extends StatelessWidget {
@@ -86,7 +88,11 @@ class _ImportScreenState extends State<ImportScreen> {
     if (files.isEmpty || files.first.path == null) return;
     try {
       final bytes = await File(files.first.path!).readAsBytes();
-      if (ExtraImporters.isZip(bytes)) {
+      if (VaultFileCodec.looksLikeVault(bytes)) {
+        if (!mounted) return;
+        setState(() => _error = null);
+        await pushPage(context, RestoreScreen(controller: widget.controller, bytes: bytes));
+      } else if (ExtraImporters.isZip(bytes)) {
         _parseResult(() => Importers.autoBytes(bytes));
       } else {
         _text.text = utf8.decode(bytes, allowMalformed: true);
@@ -168,7 +174,9 @@ class _ImportScreenState extends State<ImportScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Text(tr('2. Hoặc dán vào ô bên dưới một trong hai dạng sau:')),
+            Text(tr('2. Khôi phục từ bản sao lưu mã hóa của VanKey: chọn file .vkv.')),
+            const SizedBox(height: 8),
+            Text(tr('3. Hoặc dán vào ô bên dưới một trong hai dạng sau:')),
             const SizedBox(height: 8),
             _ExampleBox(
               title: tr(

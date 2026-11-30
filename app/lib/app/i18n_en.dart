@@ -285,8 +285,6 @@ const Map<String, String> enStrings = {
   'Không tìm thấy camera trên máy này.': 'No camera found on this computer.',
   'Không mở được camera ({p0}). Kiểm tra camera không bị app khác dùng, hoặc chọn ảnh QR bên dưới.': 'Could not open the camera ({p0}). Check that no other app is using it, or choose a QR image below.',
   '1. Chọn file xuất từ app khác: Google Authenticator (xuất link), Aegis, 2FAS, Bitwarden, 1Password, Chrome, KeePass.': '1. Choose an export file from another app: Google Authenticator (export link), Aegis, 2FAS, Bitwarden, 1Password, Chrome, KeePass.',
-  '2. Hoặc dán vào ô bên dưới một trong hai dạng sau:':
-      '2. Or paste one of these two formats into the box below:',
   'Danh sách link otpauth:// (mỗi dòng một tài khoản 2FA)':
       'List of otpauth:// links (one 2FA account per line)',
   'CSV có dòng tiêu đề ở đầu (các cột có thể bỏ bớt):':
@@ -594,7 +592,8 @@ const Map<String, String> enStrings = {
   'Xóa tài khoản máy chủ thế nào?': 'How do I delete my server account?',
   'Cài đặt → Dữ liệu → Đồng bộ → Xóa tài khoản. Thao tác này xóa kho trên máy chủ và trên máy này, không hoàn tác được. Xuất bản sao lưu mã hóa trước nếu còn cần dữ liệu.': 'Settings → Data → Sync → Delete account. This deletes the vault on the server and on this device, and cannot be undone. If you still need the data, export an encrypted backup first.',
   'Kho đồng bộ được bao nhiêu mục?': 'How many items can a synced vault hold?',
-  'Máy chủ VanKey nhận kho tối đa khoảng 1,5 MB, tức vài nghìn mục. Khi vượt giới hạn, việc đồng bộ lên máy chủ sẽ báo lỗi, còn dữ liệu trên máy vẫn an toàn.': 'The VanKey server accepts a vault of up to about 1.5 MB, roughly a few thousand items. Above that, syncing to the server reports an error, but your data on this device stays safe.',
+  'Máy chủ VanKey nhận tối đa 5.000 mục và khoảng 10 MB cho mỗi tài khoản. Khi vượt giới hạn, việc đồng bộ lên máy chủ sẽ báo lỗi, còn dữ liệu trên máy vẫn an toàn.':
+      'The VanKey server accepts at most 5,000 items and about 10 MB per account. Beyond that, syncing to the server reports an error, while the data on your device stays safe.',
   'Chỉ khi bạn bật đồng bộ: bản đã mã hóa được gửi tới máy chủ VanKey, Google Drive hoặc thư mục bạn chọn.': 'Only when sync is on: the encrypted copy is sent to the VanKey server, Google Drive or the folder you choose.',
   'Kiểm tra mật khẩu rò rỉ: chỉ gửi 5 ký tự đầu của mã băm SHA-1 tới HaveIBeenPwned. Mật khẩu không rời máy.': 'Leaked-password check: only the first 5 characters of the SHA-1 hash are sent to HaveIBeenPwned. Your password never leaves the device.',
   'Kiểm tra bản mới: chỉ khi bạn bấm nút, app hỏi GitHub.': 'Update check: the app asks GitHub only when you tap the button.',
@@ -617,7 +616,7 @@ const Map<String, String> enStrings = {
   'Mở bằng vân tay hoặc Windows Hello có an toàn không?': 'Is fingerprint or Windows Hello unlock safe?',
   'App không cất mật khẩu. Khóa kho được bọc bằng một khóa phần cứng (Android Keystore hoặc Windows Hello trong TPM), chỉ dùng được sau khi bạn xác thực. Ai có vân tay hoặc PIN đã đăng ký trên máy này vẫn mở được, nên bật tự khóa. Đổi vân tay trên máy thì phải nhập lại mật khẩu kho, nên nhớ nó.': 'The app does not store your password. The vault key is wrapped with a hardware key (Android Keystore, or Windows Hello in the TPM) that only works after you verify. Anyone whose fingerprint or PIN is enrolled on this device can still open it, so auto-lock is recommended. If the fingerprints on the device change you must enter the vault password again, so the password needs to be remembered.',
   'Sao lưu thế nào?': 'How do I back up?',
-  'Cài đặt → Dữ liệu → Xuất và sao lưu → Sao lưu mã hóa. File chỉ mở lại được bằng mật khẩu hoặc mã khôi phục.': 'Settings → Data → Export and backup → Encrypted backup. The file can only be reopened with the password or recovery key.',
+  'Cài đặt → Dữ liệu → Xuất và sao lưu → Sao lưu mã hóa. File chỉ mở lại được bằng mật khẩu hoặc mã khôi phục. Để khôi phục: Nhập dữ liệu → Chọn file .vkv.': 'Settings → Data → Export and backup → Encrypted backup. The file can only be reopened with the password or recovery key. To restore: Import data → choose the .vkv file.',
   'Vì sao mật khẩu cũ vẫn còn trong lịch sử?':
       'Why are old passwords kept in history?',
   'Để bạn dùng lại nếu đổi nhầm. Mỗi mục giữ tối đa 10 mật khẩu gần nhất và chỉ xem được khi kho đã mở.': 'So you can reuse one if you changed it by mistake. Each item keeps the last 10 and they are only visible while the vault is open.',
@@ -717,4 +716,23 @@ const Map<String, String> enStrings = {
   'Chào mừng bạn': 'Welcome',
   'Ghi chú bảo mật': 'Secure note',
   'Che nội dung cho đến khi bấm hiện, và không tìm theo nội dung này.': 'Hidden until you tap to show it, and not searched.',
+  '2. Khôi phục từ bản sao lưu mã hóa của VanKey: chọn file .vkv.': '2. Restore from an encrypted VanKey backup: choose the .vkv file.',
+  '3. Hoặc dán vào ô bên dưới một trong hai dạng sau:': '3. Or paste one of these two formats into the box below:',
+  'Khôi phục từ bản sao lưu': 'Restore from backup',
+  'Nhập mật khẩu kho hoặc mã khôi phục của lúc tạo file này. Đổi mật khẩu sau đó không đổi file cũ.': 'Enter the vault password or recovery key from when this file was created. Changing the password later does not change old files.',
+  'Mật khẩu hoặc mã khôi phục': 'Password or recovery key',
+  'Đang mở file…': 'Opening the file…',
+  'Mở file': 'Open file',
+  'Mật khẩu hoặc mã khôi phục không mở được file này.': 'This password or recovery key does not open this file.',
+  'File này do bản VanKey mới hơn tạo ra. Hãy cập nhật app.': 'This file was made by a newer version of VanKey. Update the app.',
+  'File sao lưu bị hỏng hoặc không phải của VanKey.': 'The backup file is damaged or is not a VanKey file.',
+  '(bản sao lưu)': '(from backup)',
+  'Không có gì cần khôi phục.': 'There is nothing to restore.',
+  'Sẽ khôi phục {p0} mục': '{p0} items will be restored',
+  '• {p0} mục đang thiếu sẽ được thêm lại': '• {p0} missing items will be added back',
+  '• {p0} mục sẽ được đưa ra khỏi thùng rác': '• {p0} items will be taken out of the trash',
+  '• {p0} mục khác nội dung hiện tại sẽ được thêm thành bản riêng': '• {p0} items that differ from the current ones will be added as separate copies',
+  '• {p0} mục được bỏ qua (đã có, hoặc nằm trong thùng rác của file)': '• {p0} items are skipped (already here, or in the trash in the file)',
+  'Các mục đang dùng không bị sửa hay xóa.': 'Your current items are not changed or deleted.',
+  'Đã khôi phục {p0} mục': '{p0} items restored',
 };
