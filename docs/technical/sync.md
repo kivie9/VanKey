@@ -16,7 +16,7 @@ Each item is its own encrypted record, so only changed records travel. Merging i
 | Overwrites | `rev` compare-and-swap per row | A device with an old copy cannot overwrite a newer one |
 | Deletion | tombstone **inside the ciphertext** | Content does not tell a deletion from an edit (sizes can still hint) |
 
-A record is `{"item": …}`, `{"tombstone": …}` (permanent deletion), or `{"meta": {schema, groups, …}}` (record ID `meta`). Items keep the format of [vault-format.md](vault-format.md) section 6, including unknown fields.
+A record is `{"item": …}`, `{"tombstone": …}` (permanent deletion), or `{"meta": {schema, groups, …}}` (record ID `meta`). `meta` also carries the unlock history (`unlockLog`, [vault-format.md](vault-format.md) section 6.1). Items keep the format of [vault-format.md](vault-format.md) section 6, including unknown fields.
 
 ## 2. Record encryption
 
@@ -62,7 +62,7 @@ The web app is read-only: it keeps the records encrypted in IndexedDB, downloads
 
 ## 5. Security trade-offs
 
-The server sees the number of records, their padded sizes, and which record changes when.
+The server sees the number of records, their padded sizes, and which record changes when. Every unlock adds to the unlock history, so the `meta` record is rewritten after each unlock of a synced device: **the server can infer roughly when the vault is unlocked**, though not how, nor whether earlier attempts failed (padding hides small size changes, not growth).
 
 A malicious or compromised server cannot read, alter or swap records, but it can **hide a change** or **replay an old record**. The client ignores a record whose `rev` is lower than one it has seen, and never treats a missing record as a deletion. A server that forges a higher `rev` on an old record is **not detected**, and a new device has nothing to compare with. Full protection would need a signed manifest.
 

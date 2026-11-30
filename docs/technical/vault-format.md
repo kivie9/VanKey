@@ -137,9 +137,12 @@ UTF-8 JSON:
   "schema": 1,
   "groups": ["Personal", "Work"],
   "items": [ /* Item, see 6.2 */ ],
-  "tombstones": [ { "id": "item-uuid", "deletedAt": "...", "hlc": "..." } ]
+  "tombstones": [ { "id": "item-uuid", "deletedAt": "...", "hlc": "..." } ],
+  "unlockLog": [ { "at": "2026-11-30T04:00:00.000000Z", "device": "device-id", "name": "Android", "method": "password", "ok": true } ]
 }
 ```
+
+`unlockLog` is optional. `at` is UTC with exactly six fraction digits, so entries sort as strings. `method` is `password`, `recovery`, `biometric`, `remembered`, `signIn` or `reauth`; `ok: false` marks a wrong entry. At most 50 entries per device and 20 devices are kept, oldest first (`unlock_log.dart`). A reader that does not know the field keeps it like any other unknown field.
 
 ### 6.2 `Item`
 ```json
@@ -195,6 +198,7 @@ No compression (simpler, avoids compression attacks). The header has room to add
 
 - **Resolving a conflict:** the user chooses to keep their own version or the server's; the result is a **new version** (HLC greater than both) so that on the next sync every device receives it.
 - `groups`: union of both sides (deleting groups is not tracked yet).
+- `unlockLog`: union of both sides, without duplicates, then trimmed to the limits in 6.1. It never causes a conflict, and entries overwritten by an older app are sent again by a device that still has them.
 - **Properties verified by random testing** (500 scenarios, `test/core/vault/merge_test.dart`): commutativity (swapping local/remote gives the same result and the same conflict set), convergence (merging the result again with either side changes nothing), and no item loss when there is no newer tombstone.
 
 ---

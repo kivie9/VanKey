@@ -16,7 +16,7 @@ import { vi } from '../../i18n/vi';
 
   <h2>1. Dữ liệu nằm ở đâu</h2>
   <ul>
-    <li><strong>Trên máy bạn:</strong> kho đã mã hóa, cài đặt giao diện và nhắc nhở. Khóa mở kho được bọc bằng Android Keystore hoặc Windows Hello nếu bạn bật mở bằng vân tay.</li>
+    <li><strong>Trên máy bạn:</strong> kho đã mã hóa (gồm cả lịch sử mở khóa: thời điểm, tên thiết bị, cách mở và lần nhập sai), cài đặt giao diện và nhắc nhở. Khóa mở kho được bọc bằng Android Keystore hoặc Windows Hello nếu bạn bật mở bằng vân tay.</li>
     <li><strong>Máy chủ VanKey</strong> (chỉ khi bạn tạo tài khoản và bật đồng bộ): xem mục 2.</li>
     <li><strong>Google Drive</strong> (nếu bạn chọn): file kho đã mã hóa trong thư mục ẩn của app trên Drive của bạn.</li>
     <li><strong>Thư mục bạn chọn</strong> (nếu bạn đồng bộ qua thư mục): file kho đã mã hóa.</li>
@@ -31,7 +31,7 @@ import { vi } from '../../i18n/vi';
     <li>Kho đã mã hóa: phần khóa đã được bọc, và mỗi mục là một bản ghi mã hóa riêng kèm mã ngẫu nhiên, số phiên bản và thời điểm ghi.</li>
     <li>Địa chỉ IP của bạn, dạng chữ, trong bộ đếm chống dò mật khẩu và giới hạn đăng ký. Địa chỉ IPv6 được gom theo khối /64.</li>
   </ul>
-  <p>Máy chủ <strong>không</strong> lưu mật khẩu kho, mã khôi phục, mã 2FA, tên mục hay nội dung kho. Nó vẫn thấy tên đăng nhập, IP, thời điểm đăng nhập và đồng bộ, cùng số bản ghi, kích thước đã đệm của từng bản ghi và bản ghi nào thay đổi vào lúc nào.</p>
+  <p>Máy chủ <strong>không</strong> lưu mật khẩu kho, mã khôi phục, mã 2FA, tên mục hay nội dung kho. Nó vẫn thấy tên đăng nhập, IP, thời điểm đăng nhập và đồng bộ, cùng số bản ghi, kích thước đã đệm của từng bản ghi và bản ghi nào thay đổi vào lúc nào. Lịch sử mở khóa nằm trong phần đã mã hóa, nhưng vì app đồng bộ sau mỗi lần mở khóa nên máy chủ có thể suy ra gần đúng lúc bạn mở kho.</p>
 
   <h2>3. Bên thứ ba</h2>
   <ul>

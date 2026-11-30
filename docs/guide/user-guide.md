@@ -33,6 +33,7 @@
 
 - Mở bằng vân tay hoặc Windows Hello chỉ là lối vào nhanh. Vẫn cần mật khẩu kho khi đổi vân tay trên máy.
 - Trước một số thao tác nhạy cảm, app hỏi lại mật khẩu hoặc sinh trắc nếu bạn đã xác thực quá 2 phút trước.
+- **Lịch sử mở khóa** (Cài đặt → Bảo mật): xem lúc nào, trên máy nào, mở bằng cách gì, và các lần nhập sai. Mỗi máy giữ 50 dòng gần nhất, được mã hóa và đồng bộ cùng kho. Sau khi mở khóa, app báo nếu trước đó có lần nhập sai. Bản web không ghi. Đây là dấu hiệu để phát hiện bất thường, không phải bằng chứng chắc chắn. Thấy lần mở lạ thì đổi mật khẩu kho và gỡ thiết bị lạ.
 - Bật **tự khóa** (mặc định 5 phút). Không để kho mở khi đưa máy cho người khác.
 - Quên mật khẩu kho: ở màn mở khóa bấm **Quên mật khẩu? Dùng mã khôi phục**, nhập mã, rồi đặt mật khẩu mới và **tạo mã khôi phục mới**. Mã cũ không dùng lại được.
 

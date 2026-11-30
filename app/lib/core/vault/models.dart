@@ -550,12 +550,12 @@ final class VaultData {
     return d;
   }
 
-  VaultData copyWith({List<String>? groups, List<Item>? items, List<Tombstone>? tombstones}) => VaultData(
+  VaultData copyWith({List<String>? groups, List<Item>? items, List<Tombstone>? tombstones, Map<String, dynamic>? extra}) => VaultData(
         schema: schema,
         groups: groups ?? this.groups,
         items: items ?? this.items,
         tombstones: tombstones ?? this.tombstones,
-        extra: extra,
+        extra: extra ?? this.extra,
       );
 
   Map<String, dynamic> toJson() => {

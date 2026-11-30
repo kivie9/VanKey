@@ -26,6 +26,7 @@ import 'google_drive_auth.dart';
 import '../core/vault/hlc.dart';
 import '../core/vault/models.dart';
 import '../core/vault/vault_session.dart';
+import '../core/vault/unlock_log.dart';
 import '../core/vault/vault_storage.dart';
 import 'notification_service.dart';
 import 'brand.dart';
@@ -102,6 +103,17 @@ class VaultController extends ChangeNotifier {
 
   static const _secure = FlutterSecureStorage();
   static const _secretKey = 'vault.device.secret';
+
+  // ---- Lịch sử mở khóa ----
+  /// Lần nhập sai khi kho đang khóa chưa ghi vào kho được: giữ tạm ở đây, ghi vào lịch sử ở lần mở kế tiếp.
+  static const _pendingLogKey = 'vault.unlock.pending';
+  List<({DateTime at, String method})> _pendingFailures = [];
+
+  /// Id của máy này (cùng id dùng cho đồng bộ).
+  String deviceId = '';
+
+  /// Số lần nhập sai trước lần mở khóa vừa rồi, chờ giao diện báo cho người dùng.
+  int _failedBeforeUnlock = 0;
 
   /// Chế độ "Không tự khóa": vault key (32 byte, base64) cất trong Android Keystore để mở app là vào thẳng, không chạy
   /// lại Argon2id. Chỉ hỏi mật khẩu lại sau khi người dùng tự khóa, đổi sang chế độ tự khóa khác, hoặc xóa kho.
@@ -366,6 +378,8 @@ class VaultController extends ChangeNotifier {
     await _loadFailures();
     biometricEnabled = (await _readBio()) != null;
     clock = HlcClock(node: id);
+    deviceId = id;
+    await _loadPendingFailures();
     if (!await _file.exists()) {
       phase = Phase.onboarding;
       notifyListeners();
@@ -375,6 +389,7 @@ class VaultController extends ChangeNotifier {
     if (secret != null) {
       final ok = await _unlock(
         (b) => isoOpenPassphrase(b, secret),
+        method: UnlockMethod.remembered,
         trackFailures: false,
       );
       if (ok) {
@@ -443,6 +458,88 @@ class VaultController extends ChangeNotifier {
     }
   }
 
+  UnlockEvent _unlockEvent(String method, {bool ok = true, DateTime? at}) => UnlockEvent(
+    at: at ?? DateTime.now(),
+    deviceId: deviceId,
+    deviceName: _deviceName,
+    method: method,
+    ok: ok,
+  );
+
+  void _addUnlockEvents(List<UnlockEvent> events) => mutate((d) => UnlockLog.add(d, events));
+
+  /// Kho vừa mở: ghi lần mở này cùng các lần nhập sai trước đó, và lưu file ngay (không để lại lần ghi chạy nền).
+  /// Phần cập nhật dữ liệu chạy xong trước lệnh chờ đầu tiên, nên giao diện và đồng bộ thấy ngay.
+  Future<void> _logUnlock(String method) async {
+    final failed = _pendingFailures;
+    _failedBeforeUnlock = failed.length;
+    _pendingFailures = [];
+    data = UnlockLog.add(data, [
+      for (final f in failed) _unlockEvent(f.method, ok: false, at: f.at),
+      _unlockEvent(method),
+    ]);
+    _session?.payload = data.toJson();
+    try {
+      await _writeNow();
+    } on Object {
+      return; // Chưa lưu được: giữ bản tạm của các lần nhập sai.
+    }
+    // Chỉ xóa bản giữ tạm sau khi lịch sử đã nằm trong file kho.
+    if (failed.isNotEmpty) await _clearStoredFailures();
+  }
+
+  /// Số lần nhập sai trước lần mở vừa rồi. Mỗi lần mở chỉ trả một lần.
+  int takeFailedBeforeUnlock() {
+    final n = _failedBeforeUnlock;
+    _failedBeforeUnlock = 0;
+    return n;
+  }
+
+  Future<void> _rememberFailure(String method) async {
+    final all = [..._pendingFailures, (at: DateTime.now(), method: method)];
+    _pendingFailures = all.length > UnlockLog.maxPerDevice ? all.sublist(all.length - UnlockLog.maxPerDevice) : all;
+    try {
+      await _secure.write(
+        key: _pendingLogKey,
+        value: jsonEncode([
+          for (final f in _pendingFailures) {'at': f.at.toUtc().toIso8601String(), 'method': f.method},
+        ]),
+      );
+    } on Object {
+      // Không ghi được thì vẫn giữ trong bộ nhớ.
+    }
+  }
+
+  Future<void> _loadPendingFailures() async {
+    _pendingFailures = [];
+    final raw = await _readStored(_pendingLogKey);
+    if (raw == null) return;
+    try {
+      for (final e in jsonDecode(raw) as List) {
+        final m = e as Map<String, dynamic>;
+        final at = DateTime.tryParse(m['at'] as String);
+        if (at != null) _pendingFailures.add((at: at, method: m['method'] as String));
+      }
+    } on Object {
+      // Dữ liệu hỏng thì bỏ qua.
+    }
+  }
+
+  Future<void> _clearStoredFailures() async {
+    // Có lần nhập sai mới trong lúc chờ (khóa lại rồi gõ sai) thì giữ nguyên.
+    if (_pendingFailures.isNotEmpty) return;
+    try {
+      await _secure.delete(key: _pendingLogKey);
+    } on Object {
+      // bỏ qua
+    }
+  }
+
+  Future<void> _clearPendingFailures() async {
+    _pendingFailures = [];
+    await _clearStoredFailures();
+  }
+
   Future<String?> _readStored(String key) async {
     try {
       return await _secure.read(key: key);
@@ -463,7 +560,7 @@ class VaultController extends ChangeNotifier {
       }
       final k = key;
       if (k != null &&
-          await _unlock((b) => isoOpenKey(b, k), trackFailures: false)) {
+          await _unlock((b) => isoOpenKey(b, k), method: UnlockMethod.remembered, trackFailures: false)) {
         k.fillRange(0, k.length, 0);
         return true;
       }
@@ -475,6 +572,7 @@ class VaultController extends ChangeNotifier {
     if (legacy == null) return false;
     final ok = await _unlock(
       (b) => isoOpenPassphrase(b, legacy),
+      method: UnlockMethod.remembered,
       trackFailures: false,
     );
     await _forget();
@@ -637,6 +735,8 @@ class VaultController extends ChangeNotifier {
     _failures = 0;
     _blockedUntil = null;
     await _saveFailures();
+    _failedBeforeUnlock = 0;
+    await _clearPendingFailures();
     data = const VaultData();
     noPassword = false;
     _verifiedAt = null;
@@ -681,7 +781,7 @@ class VaultController extends ChangeNotifier {
   }
 
   Future<bool> unlockWithPassphrase(String passphrase) async {
-    final ok = await _unlock((bytes) => isoOpenPassphrase(bytes, passphrase));
+    final ok = await _unlock((bytes) => isoOpenPassphrase(bytes, passphrase), method: UnlockMethod.password);
     if (ok) _markVerified();
     if (ok) await _remember();
     return ok;
@@ -696,13 +796,14 @@ class VaultController extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-    final ok = await _unlock((bytes) => isoOpenRecovery(bytes, key));
+    final ok = await _unlock((bytes) => isoOpenRecovery(bytes, key), method: UnlockMethod.recovery);
     if (ok) _markVerified();
     return ok;
   }
 
   Future<bool> _unlock(
     Future<VaultSession> Function(Uint8List) open, {
+    required String method,
     bool trackFailures = true,
   }) async {
     final wait = _blockedUntil?.difference(DateTime.now());
@@ -727,13 +828,16 @@ class VaultController extends ChangeNotifier {
       final loaded = VaultData.fromJson(session.payload)..observeVersions(clock);
       data = loaded.purgeExpiredTrash(now: DateTime.now(), clock: clock);
       phase = Phase.unlocked;
-      unawaited(Future<void>.delayed(Duration.zero, syncNow));
+      final logged = _logUnlock(method);
       _scheduleNotifications();
       if (_failures > 0 || _blockedUntil != null) {
         _failures = 0;
         _blockedUntil = null;
         await _saveFailures();
       }
+      await logged;
+      // Đồng bộ sau khi file kho đã ghi xong, để không chạy chen giữa lúc mở khóa.
+      unawaited(Future<void>.delayed(Duration.zero, syncNow));
       return true;
     } on AuthenticationFailedException {
       error = tr('Sai mật khẩu, hoặc file kho đã bị sửa');
@@ -744,7 +848,10 @@ class VaultController extends ChangeNotifier {
           'p0': secs,
         });
       }
-      if (trackFailures) await _saveFailures();
+      if (trackFailures) {
+        await _saveFailures();
+        await _rememberFailure(method);
+      }
       return false;
     } on VaultException catch (e) {
       error = tr('Không mở được kho: {p0}', {'p0': e.message});
@@ -885,6 +992,7 @@ class VaultController extends ChangeNotifier {
       message = tr('Sai mật khẩu. Chờ {p0} giây trước khi thử lại.', {'p0': secs});
     }
     await _saveFailures();
+    if (_session != null) _addUnlockEvents([_unlockEvent(UnlockMethod.reauth, ok: false)]);
     return message;
   }
 
@@ -1022,6 +1130,7 @@ class VaultController extends ChangeNotifier {
       }
       final opened = await _unlock(
         (b) => isoOpenPassphrase(b, stored),
+        method: UnlockMethod.biometric,
         trackFailures: false,
       );
       if (!opened) await disableBiometric(); // mật khẩu đã đổi: bỏ vân tay cũ
@@ -1055,6 +1164,7 @@ class VaultController extends ChangeNotifier {
     }
     final opened = await _unlock(
       (b) => isoOpenKey(b, key),
+      method: UnlockMethod.biometric,
       trackFailures: false,
     );
     key.fillRange(0, key.length, 0);
@@ -1427,6 +1537,8 @@ class VaultController extends ChangeNotifier {
     noPassword = false;
     _markVerified();
     phase = Phase.unlocked;
+    await _logUnlock(UnlockMethod.signIn);
+    _scheduleSync();
     _scheduleNotifications();
   }
 
@@ -1664,6 +1776,8 @@ class VaultController extends ChangeNotifier {
       noPassword = false;
       _markVerified();
       phase = Phase.unlocked;
+      await _logUnlock(UnlockMethod.signIn);
+      _scheduleSync();
       _scheduleNotifications();
       await _remember();
       return null;

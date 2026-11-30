@@ -22,6 +22,7 @@ import '../i18n.dart';
 import '../item_list.dart';
 import '../widgets/speed_dial.dart';
 import 'desktop_home.dart';
+import 'unlock_history_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.controller});
@@ -34,6 +35,32 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
   bool _dialOpen = false; // menu dấu cộng đang mở: làm mờ phần còn lại
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _warnFailedAttempts());
+  }
+
+  /// Vừa mở khóa mà trước đó có lần nhập sai thì báo cho người dùng.
+  void _warnFailedAttempts() {
+    if (!mounted) return;
+    final n = widget.controller.takeFailedBeforeUnlock();
+    if (n == 0) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(tr('Có {p0} lần nhập sai trước lần mở khóa này.', {'p0': n})),
+        duration: const Duration(seconds: 10),
+        persist: false,
+        action: SnackBarAction(
+          label: tr('Xem'),
+          onPressed: () {
+            if (mounted) pushPage(context, UnlockHistoryScreen(controller: widget.controller));
+          },
+        ),
+      ),
+    );
+  }
 
   Widget _scrim() => Positioned.fill(
     child: GestureDetector(

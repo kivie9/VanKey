@@ -18,6 +18,7 @@ import '../theme.dart';
 import '../update_check.dart';
 import '../widgets/form_layout.dart';
 import '../widgets/reauth.dart';
+import 'unlock_history_screen.dart';
 import '../widgets/ui.dart';
 import '../vault_controller.dart';
 import 'cloudflare_screens.dart';
@@ -1001,6 +1002,11 @@ class SettingsTab extends StatelessWidget {
           value: controller.blockScreenshots,
           onChanged: controller.setBlockScreenshots,
         ),
+      ListTile(
+        leading: const Icon(Icons.history),
+        title: Text(tr('Lịch sử mở khóa')),
+        onTap: () => pushPage(ctx, UnlockHistoryScreen(controller: controller)),
+      ),
       ListTile(
         leading: const Icon(Icons.health_and_safety_outlined),
         title: Text(tr('Kiểm tra bảo mật')),

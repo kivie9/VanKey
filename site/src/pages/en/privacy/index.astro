@@ -16,7 +16,7 @@ import { en } from '../../../i18n/en';
 
   <h2>1. Where data lives</h2>
   <ul>
-    <li><strong>On your device:</strong> the encrypted vault, interface settings and reminders. The key to open the vault is wrapped by Android Keystore or Windows Hello if you turn on fingerprint unlock.</li>
+    <li><strong>On your device:</strong> the encrypted vault (including the unlock history: time, device name, method and wrong entries), interface settings and reminders. The key to open the vault is wrapped by Android Keystore or Windows Hello if you turn on fingerprint unlock.</li>
     <li><strong>VanKey server</strong> (only if you create an account and turn on sync): see section 2.</li>
     <li><strong>Google Drive</strong> (if you choose it): the encrypted vault file in a hidden app folder on your Drive.</li>
     <li><strong>A folder you choose</strong> (if you sync through a folder): the encrypted vault file.</li>
@@ -31,7 +31,7 @@ import { en } from '../../../i18n/en';
     <li>The encrypted vault: the wrapped keys, and one separately encrypted record per item, each with a random ID, a version number and the time it was written.</li>
     <li>Your IP address, as text, in the counters that limit brute-force attempts and sign-ups. IPv6 addresses are grouped by /64.</li>
   </ul>
-  <p>The server does <strong>not</strong> store your vault password, recovery key, 2FA codes, item names or vault contents. It still sees your username, IP address, sign-in and sync times, the number of records, the padded size of each record, and which record changes when.</p>
+  <p>The server does <strong>not</strong> store your vault password, recovery key, 2FA codes, item names or vault contents. It still sees your username, IP address, sign-in and sync times, the number of records, the padded size of each record, and which record changes when. The unlock history is inside the encrypted data, but because the app syncs after every unlock, the server can infer roughly when you open your vault.</p>
 
   <h2>3. Third parties</h2>
   <ul>
