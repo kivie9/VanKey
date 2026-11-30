@@ -4,6 +4,8 @@
 
 Click the button above to create the Worker and the D1 database in your Cloudflare account. It asks for `TOKEN_SECRET` and `REGISTER_CODE` (see `.dev.vars.example`). After deploying, run `npx wrangler d1 migrations apply vankey --remote` to create the tables.
 
+This button has not been tested end to end. The Worker also needs the R2 bucket for [daily backups](#daily-backup): if deployment fails on R2, follow [the manual steps](#deploying-to-cloudflare-one-time-setup) instead. If it succeeds, check in the dashboard that `database_id` points to your own database and that the bucket exists, then add the 30-day expiry rule (`npx wrangler r2 bucket lifecycle add vankey-backups expire-30-days d1/ --expire-days 30`).
+
 The server **only stores the encrypted vault** and sign-in information. It can never read your passwords, 2FA codes or vault content.
 Runs for free on Cloudflare's free plan. One server can serve many users (200 accounts by default).
 
@@ -42,12 +44,16 @@ node dev/serve.ts 8787          # stored in memory, lost when stopped
 npm test                        # server tests (including real SQL on SQLite) and web crypto tests
 ```
 
-The app points to `http://127.0.0.1:8787` (or `http://10.0.2.2:8787` from the Android emulator). The `http://` address is only accepted for local machines.
+To use this server from the app, choose **Host it yourself (self-host)** and enter `http://127.0.0.1:8787` (or `http://10.0.2.2:8787` from the Android emulator). The `http://` address is only accepted for local machines.
 The test server allows open registration. To test with an invite code, set the `REGISTER_CODE` environment variable (at least 12 characters).
 
 ## Deploying to Cloudflare (one-time setup)
 
-You need a Cloudflare account (free) and Node.
+You need a Cloudflare account (free), [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/) 22.6 or newer. Get the code first:
+
+```powershell
+git clone https://github.com/kivie9/VanKey.git
+```
 
 1. Install the tools and sign in:
    ```powershell
@@ -55,38 +61,49 @@ You need a Cloudflare account (free) and Node.
    npm install
    npx wrangler login
    ```
-2. Create the database and paste the printed `database_id` into `wrangler.toml`:
+2. Create your database:
    ```powershell
    npx wrangler d1 create vankey
    ```
-3. Create the tables (run again after each server update that includes a new migration, **before** deploying):
+   In `wrangler.toml`, **replace** the existing `database_id` with the one just printed. The value in the repository belongs to the official server and does not work in your account.
+3. Decide about [daily backups](#daily-backup). `wrangler.toml` has them **on**, so do one of these before deploying:
+   - Keep them: turn on R2 in the Cloudflare dashboard, then create the bucket:
+     ```powershell
+     npm run backup:setup
+     ```
+   - Skip them: delete the `[triggers]` and `[[r2_buckets]]` blocks from `wrangler.toml`.
+4. Create the tables (run again after each server update that includes a new migration, **before** deploying):
    ```powershell
    npm run db:migrate
    ```
-4. Set the token signing secret (a random string of at least 32 characters; **store it somewhere safe**; changing it makes every device sign in again):
+5. Set the token signing secret (a random string of at least 32 characters; **store it somewhere safe**; changing it makes every device sign in again):
    ```powershell
    npx wrangler secret put TOKEN_SECRET
    ```
-5. (Optional) set an invite code to restrict registration:
+6. (Optional) set an invite code to restrict registration:
    ```powershell
    npx wrangler secret put REGISTER_CODE
    ```
-6. Deploy:
+7. Deploy:
    ```powershell
    npm run deploy
    ```
    Wrangler prints an address like `https://vankey.<your-account>.workers.dev`. Opening it in a browser should show `{"ok":true,"service":"vankey"}`.
-7. In the app, on the first screen choose **Self-host (self-host)**, enter the address from step 6, then choose *Create account* (enter the invite code if you set one).
-8. On a second device: choose **Self-host** again, enter the address and *Sign in* with the same username and password. The vault opens automatically.
+8. [Install the app](../README.md#install). On the first screen choose **Host it yourself (self-host)** (Vietnamese: **Tự dựng máy chủ (self-host)**), enter the address from step 7, then choose *Create account* (enter the invite code if you set one).
+9. On a second device: choose **Host it yourself (self-host)** again, enter the address and *Sign in* with the same username and password. The vault opens automatically.
+
+The official apps still link to the official Terms and Privacy pages and check the official GitHub repository for updates. To change that, see [Run your own version](../README.md#run-your-own-version).
 
 ### Alternative: deploy through Git (Workers Builds in the Cloudflare dashboard)
 
-Use this when you want Cloudflare to build and deploy automatically on every push to GitHub, instead of running `wrangler` on your computer.
+Use this when you want Cloudflare to build and deploy automatically on every push to GitHub, instead of running `wrangler` on your computer. Fork the repository first, so that you can commit your own settings.
 
 **Preparation (before clicking Deploy):**
 
 1. Dashboard → Storage & Databases → D1 → *Create database*, name it `vankey`, copy the `database_id`.
-2. Edit `wrangler.toml` in the repo: `database_id` = the id you copied. Commit and push.
+2. In your fork, edit `server/wrangler.toml`: replace the existing `database_id` with the id you copied.
+3. Backups: either turn on R2 and create a bucket named `vankey-backups` in the dashboard, with a lifecycle rule that deletes objects under `d1/` after 30 days, or delete the `[triggers]` and `[[r2_buckets]]` blocks from `server/wrangler.toml`.
+4. Commit and push.
 
 **"Set up your application" screen:**
 
@@ -104,9 +121,9 @@ The deploy command above creates the tables and then deploys; migrations that we
 
 1. Workers & Pages → `vankey` → Settings → Variables and Secrets → Add, type **Secret**, name `TOKEN_SECRET`, value a random string of at least 32 characters (store it safely), then Deploy to apply. Without this secret, the server cannot sign anyone in. To use invite codes, add the `REGISTER_CODE` secret in the same way.
 2. Open `https://vankey.<your-account>.workers.dev`; it should show `{"ok":true,"service":"vankey"}`.
-3. Connect the app as in step 7 above.
+3. Connect the app as in step 8 above.
 
-**Common errors:** no `wrangler.toml` found means the Root directory is not set to `server`; a `database_id` error means the real id was not pasted and pushed.
+**Common errors:** no `wrangler.toml` found means the Root directory is not set to `server`; a `database_id` error means your own id was not pasted and pushed; an R2 or bucket error means step 3 was skipped.
 
 ### Account API
 
@@ -116,7 +133,7 @@ The deploy command above creates the tables and then deploys; migrations that we
 
 ## Daily backup
 
-A Cron Trigger copies accounts and encrypted vaults to the R2 bucket `vankey-backups` every day. Create the bucket and its 30-day expiry rule once with `npm run backup:setup` **before** deploying; this needs R2 turned on in your Cloudflare account. If you do not want backups, delete the `[triggers]` and `[[r2_buckets]]` blocks in `wrangler.toml`. Restore steps: [operations notes](../docs/operations/operations-notes.md), section 2.1.
+A Cron Trigger copies accounts and encrypted vaults to the R2 bucket `vankey-backups` every day. Create the bucket and its 30-day expiry rule once with `npm run backup:setup` **before** deploying (step 3 of the setup); this needs R2 turned on in your Cloudflare account. If you do not want backups, delete the `[triggers]` and `[[r2_buckets]]` blocks in `wrangler.toml`. Restore steps: [operations notes](../docs/operations/operations-notes.md), section 2.1.
 
 ## Known limitations
 

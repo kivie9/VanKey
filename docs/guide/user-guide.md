@@ -2,6 +2,15 @@
 
 Đọc một lần trước khi bắt đầu. Các mục ở dưới đi theo thứ tự quan trọng nhất trước.
 
+## Cài app
+
+Chỉ tải từ [bản phát hành mới nhất trên GitHub](https://github.com/kivie9/VanKey/releases/latest) hoặc qua [vankey.onigix.com](https://vankey.onigix.com).
+
+- **Android (7.0 trở lên):** tải file `...-android.apk`, mở trên điện thoại. Khi được hỏi, cho phép trình duyệt hoặc trình quản lý file cài ứng dụng.
+- **Windows:** tải file `...-windows-setup.exe` rồi chạy, không cần quyền quản trị. Bộ cài chưa được ký số nên SmartScreen sẽ cảnh báo: kiểm tra đúng là file tải từ trang trên, rồi chọn **More info → Run anyway** (**Thông tin thêm → Vẫn chạy**).
+- **Không muốn cài trên Windows:** tải file `...-windows-portable.zip`, giải nén và chạy `vankey.exe`.
+- **iPhone, iPad:** chưa có bản cài.
+
 ## 1. Ba điều phải nhớ
 
 1. **Mật khẩu kho và mã khôi phục là hai thứ duy nhất mở được kho.** Không ai lấy lại được, kể cả nhà phát triển. Mất cả hai là mất dữ liệu.
