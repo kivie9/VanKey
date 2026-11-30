@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
 // Service worker của VanKey web: lưu sẵn toàn bộ app (HTML, JS, CSS, WASM) để mở được khi không có mạng.
 // - Chỉ phục vụ file tĩnh trong /app/. Không bao giờ chặn hay lưu yêu cầu API (/auth, /vault...).
-// - Bản mới chờ ở trạng thái "waiting" cho tới khi người dùng bấm Cập nhật (không tự skipWaiting).
+// - Bản mới chờ ở trạng thái "waiting" (không tự skipWaiting) cho tới khi người dùng bấm Cập nhật
+//   hoặc đóng hết các tab VanKey.
 declare const __PRECACHE__: string[];
 declare const __VERSION__: string;
 

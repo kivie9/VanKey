@@ -32,7 +32,7 @@
 | A10 | **Notifications or logs leak secrets** | Yes | Notifications only show service name and due date; no sensitive data logged |
 | A11 | **Malware in a third-party library** (supply chain) | Reduced | Pinned versions, few dependencies, review on update, prefer widely used libraries |
 | A12 | **Phishing / social engineering** (fake page asking for the passphrase) | Partly | The passphrase is only entered in the app and in the read-only web app served by your own server at `/app/`. Check the address before typing it |
-| A14 | **Server or deploy pipeline (Cloudflare, GitHub) compromised and serves malicious web code** | Partly (web app only) | The installed apps are not affected. The web app: the service worker keeps the installed version until you press "Update"; Subresource Integrity on scripts; strict CSP (`connect-src 'self'`, no third-party code). A fresh browser with no service worker yet trusts whatever the server sends. Protect the Cloudflare and GitHub accounts with strong 2FA |
+| A14 | **Server or deploy pipeline (Cloudflare, GitHub) compromised and serves malicious web code** | Installed apps: not affected. Web app: **No** | The web app runs whatever the server sends. The **Update** button does not stop this: a malicious `sw.js` can call `skipWaiting()` by itself, and a browser with no service worker yet has no earlier version. Subresource Integrity and the strict CSP (`connect-src 'self'`, no third-party code) are also set by the same server, so whoever controls it can change them. Protect the Cloudflare and GitHub accounts with strong 2FA |
 | A13 | **User loses both the passphrase and the recovery key** | **No** | Cannot be recovered. This must be stated clearly and the recovery key must be saved when created |
 
 ---

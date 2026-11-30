@@ -1,5 +1,6 @@
-// Đăng ký service worker. Bản mới KHÔNG tự thay bản đang chạy: nó chờ tới khi người dùng bấm "Cập nhật".
-// Nhờ vậy code đang chạy trên máy chỉ đổi khi bạn đồng ý, và app vẫn mở được khi không có mạng.
+// Đăng ký service worker để app mở được khi không có mạng. Bản mới không thay ngay bản đang chạy: nó chờ tới khi
+// người dùng bấm "Cập nhật" hoặc đóng hết các tab, nên trang đang dùng không bị tải lại giữa chừng.
+// Đây không phải lớp bảo mật: sw.js tải từ máy chủ, bản độc hại có thể tự skipWaiting (threat-model.md, A14).
 
 let waiting: ServiceWorker | null = null;
 const readyListeners = new Set<() => void>();
