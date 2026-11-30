@@ -9,6 +9,7 @@ import type { OtpState } from '../core/otp.ts';
 import type { Field, Item, TotpJson } from '../core/vault.ts';
 import * as c from './controller.ts';
 import type { State } from './controller.ts';
+import { LoginHistory, UnlockHistory } from './history-view.tsx';
 import { Icon, Star } from './icons.tsx';
 import type { IconName } from './icons.tsx';
 import { FIELD_LABELS, TYPE_LABELS, TYPE_ORDER, fold, safeUrl, tagColor } from './labels.ts';
@@ -28,7 +29,7 @@ const UNTAGGED = 'Chưa gắn thẻ';
 
 type SortBy = 'name' | 'updated' | 'created';
 type GroupBy = 'group' | 'type' | 'none';
-/** 'all' | 'totp' | 'type:<loại>' | 'group:<thẻ>' */
+/** 'all' | 'totp' | 'logins' | 'unlocks' | 'type:<loại>' | 'group:<thẻ>' */
 type Section = string;
 
 const hasCode = (i: Item) => !!i.totp?.secret;
@@ -405,6 +406,9 @@ function Sidebar({ live, section, onSelect, open }: { live: Item[]; section: Sec
       ))}
       <div class="nav-divider" />
       <NavRow selected={section === 'totp'} onClick={() => onSelect('totp')} icon="shield" label="Mã 2FA" count={live.filter(hasCode).length} />
+      <div class="nav-section">LỊCH SỬ</div>
+      <NavRow selected={section === 'logins'} onClick={() => onSelect('logins')} icon="devices" label="Lịch sử đăng nhập" />
+      <NavRow selected={section === 'unlocks'} onClick={() => onSelect('unlocks')} icon="history" label="Lịch sử mở khóa" />
       <div class="nav-spacer" />
       <div class="nav-section">TẢI APP</div>
       <NavLink href={LATEST_RELEASE} icon="phone" label="Android" hint="APK" />
@@ -531,82 +535,88 @@ export function VaultScreen({ s }: { s: State }) {
         />
         {menuOpen && <div class="vscrim" onClick={() => setMenuOpen(false)} />}
         <main class="vmain">
-          <div class="vtools">
-            <label class="vsearch">
-              <Icon name="search" size={18} />
-              <input ref={searchRef} type="search" placeholder="Tìm theo tên, tài khoản, thẻ…" value={q} onInput={(e) => setQ(e.currentTarget.value)} aria-label="Tìm kiếm" />
-              {q && (
-                <button type="button" class="clear" onClick={() => setQ('')} aria-label="Xóa tìm kiếm">
-                  <Icon name="close" size={16} />
-                </button>
-              )}
-            </label>
-            <div class="sort-wrap">
-              <button type="button" class="icon-btn2" onClick={() => setSortOpen(!sortOpen)} aria-haspopup="menu" aria-expanded={sortOpen} aria-label="Sắp xếp" title={`Sắp xếp: ${sortLabels[sortBy]}`}>
-                <Icon name="sort" />
-              </button>
-              {sortOpen && (
-                <>
-                  <div class="menu-scrim" onClick={() => setSortOpen(false)} />
-                  <div class="menu" role="menu">
-                    {(Object.keys(sortLabels) as SortBy[]).map((k) => (
-                      <button
-                        key={k}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={sortBy === k}
-                        class={sortBy === k ? 'sel' : ''}
-                        onClick={() => {
-                          setSortBy(k);
-                          setSortOpen(false);
-                        }}
-                      >
-                        {sortLabels[k]}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-            <div class="segmented" role="radiogroup" aria-label="Gom theo">
-              {(
-                [
-                  ['group', 'Thẻ'],
-                  ['type', 'Loại'],
-                  ['none', 'Không gom'],
-                ] as [GroupBy, string][]
-              ).map(([k, label]) => (
-                <button key={k} type="button" role="radio" aria-checked={groupBy === k} class={groupBy === k ? 'sel' : ''} onClick={() => setGroupBy(k)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div class="vscroll">
-            {total === 0 ? (
-              <div class="empty-state">
-                <Icon name={q ? 'search' : codes ? 'shield' : 'lock'} size={40} />
-                <p>{q ? 'Không tìm thấy' : codes ? 'Chưa có mã 2FA nào' : 'Kho đang trống'}</p>
-                {!q && <p class="muted small">Thêm mục trên app, rồi bấm đồng bộ.</p>}
+          {section === 'logins' || section === 'unlocks' ? (
+            <div class="vscroll">{section === 'logins' ? <LoginHistory online={s.online} /> : s.payload && <UnlockHistory payload={s.payload} />}</div>
+          ) : (
+            <>
+              <div class="vtools">
+                <label class="vsearch">
+                  <Icon name="search" size={18} />
+                  <input ref={searchRef} type="search" placeholder="Tìm theo tên, tài khoản, thẻ…" value={q} onInput={(e) => setQ(e.currentTarget.value)} aria-label="Tìm kiếm" />
+                  {q && (
+                    <button type="button" class="clear" onClick={() => setQ('')} aria-label="Xóa tìm kiếm">
+                      <Icon name="close" size={16} />
+                    </button>
+                  )}
+                </label>
+                <div class="sort-wrap">
+                  <button type="button" class="icon-btn2" onClick={() => setSortOpen(!sortOpen)} aria-haspopup="menu" aria-expanded={sortOpen} aria-label="Sắp xếp" title={`Sắp xếp: ${sortLabels[sortBy]}`}>
+                    <Icon name="sort" />
+                  </button>
+                  {sortOpen && (
+                    <>
+                      <div class="menu-scrim" onClick={() => setSortOpen(false)} />
+                      <div class="menu" role="menu">
+                        {(Object.keys(sortLabels) as SortBy[]).map((k) => (
+                          <button
+                            key={k}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={sortBy === k}
+                            class={sortBy === k ? 'sel' : ''}
+                            onClick={() => {
+                              setSortBy(k);
+                              setSortOpen(false);
+                            }}
+                          >
+                            {sortLabels[k]}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+                <div class="segmented" role="radiogroup" aria-label="Gom theo">
+                  {(
+                    [
+                      ['group', 'Thẻ'],
+                      ['type', 'Loại'],
+                      ['none', 'Không gom'],
+                    ] as [GroupBy, string][]
+                  ).map(([k, label]) => (
+                    <button key={k} type="button" role="radio" aria-checked={groupBy === k} class={groupBy === k ? 'sel' : ''} onClick={() => setGroupBy(k)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            ) : (
-              <>
-                {favs.length > 0 && (
-                  <section>
-                    <GroupHeader label="YÊU THÍCH" count={favs.length} collapsed={collapsed.has(FAV)} onToggle={() => toggle(FAV)} />
-                    {!collapsed.has(FAV) && grid(favs)}
-                  </section>
+
+              <div class="vscroll">
+                {total === 0 ? (
+                  <div class="empty-state">
+                    <Icon name={q ? 'search' : codes ? 'shield' : 'lock'} size={40} />
+                    <p>{q ? 'Không tìm thấy' : codes ? 'Chưa có mã 2FA nào' : 'Kho đang trống'}</p>
+                    {!q && <p class="muted small">Thêm mục trên app, rồi bấm đồng bộ.</p>}
+                  </div>
+                ) : (
+                  <>
+                    {favs.length > 0 && (
+                      <section>
+                        <GroupHeader label="YÊU THÍCH" count={favs.length} collapsed={collapsed.has(FAV)} onToggle={() => toggle(FAV)} />
+                        {!collapsed.has(FAV) && grid(favs)}
+                      </section>
+                    )}
+                    {groups.map(([name, list]) => (
+                      <section key={name || '-'}>
+                        {name ? <GroupHeader label={name.toUpperCase()} count={list.length} collapsed={collapsed.has(name)} onToggle={() => toggle(name)} /> : <div class="gap" />}
+                        {(!name || !collapsed.has(name)) && grid(list)}
+                      </section>
+                    ))}
+                  </>
                 )}
-                {groups.map(([name, list]) => (
-                  <section key={name || '-'}>
-                    {name ? <GroupHeader label={name.toUpperCase()} count={list.length} collapsed={collapsed.has(name)} onToggle={() => toggle(name)} /> : <div class="gap" />}
-                    {(!name || !collapsed.has(name)) && grid(list)}
-                  </section>
-                ))}
-              </>
-            )}
-          </div>
+              </div>
+            </>
+          )}
         </main>
       </div>
       {open && <DetailDialog key={open.id} it={open} now={now} onClose={() => setOpenId(null)} />}

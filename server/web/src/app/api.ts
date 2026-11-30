@@ -95,6 +95,21 @@ export async function getChanges(accessToken: string, since: number): Promise<Ch
   return (await res.json()) as ChangesPage;
 }
 
+export interface DeviceInfo {
+  id: string;
+  name: string;
+  /** Giây UNIX lúc đăng nhập. */
+  createdAt: number;
+  lastSeen: number;
+  current: boolean;
+}
+
+export async function getDevices(accessToken: string): Promise<DeviceInfo[]> {
+  const res = await get('/devices', accessToken);
+  if (!res.ok) throw await toError(res);
+  return ((await res.json()) as { devices: DeviceInfo[] }).devices;
+}
+
 /** Tên thiết bị hiện trong danh sách thiết bị của tài khoản. */
 export function deviceName(): string {
   const ua = navigator.userAgent;

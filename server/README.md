@@ -21,7 +21,7 @@ Runs for free on Cloudflare's free plan. One server can serve many users (200 ac
 
 ## Web app (read-only)
 
-The same Worker serves a small web app at **`/app/`** (opening the server address in a browser redirects there). Sign in with the same username and password as the app; the vault is downloaded and decrypted in the browser. It can search, show and copy passwords and 2FA codes, and works offline after the first visit (service worker). It **never uploads** a vault: add and edit items in the app.
+The same Worker serves a small web app at **`/app/`** (opening the server address in a browser redirects there). Sign in with the same username and password as the app; the vault is downloaded and decrypted in the browser. It can search, show and copy passwords and 2FA codes, and works offline after the first visit (service worker). It **never uploads** a vault: add and edit items in the app. The sidebar also shows the unlock history (read from the vault) and the sign-in history: the account's sessions from `GET /devices`, which leaves out signed-out and removed sessions and failed sign-ins. Devices are removed in the app.
 
 - Source: `web/` (TypeScript + Preact, about 35 KB gzip in total). `wrangler deploy` and `wrangler dev` build it into `public/` automatically (`npm run build:web`).
 - Crypto: Argon2id from `hash-wasm` in a Web Worker (about 0.3 s on a PC), XChaCha20-Poly1305 from `@noble/ciphers`, HKDF/HMAC from WebCrypto. Checked against vectors produced by the Dart core (`app/test/vectors/web-v1.json`, made by `app/tool/make_web_vectors.dart`).

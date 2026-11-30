@@ -12,7 +12,7 @@ What VanKey does today and what has not been verified. There is no public releas
 - **Protection:** auto-lock, slower retries after wrong passwords, password asked again before sensitive actions, biometric unlock (Android Keystore, Windows Hello), screenshot blocking (Android), clipboard clearing, security check with HIBP, local reminders.
 - **Unlock history:** each unlock (method and device) and wrong password or recovery code, kept inside the encrypted vault and synced; the latest 50 entries per device. After unlocking, the app says how many wrong entries came before. The web app records nothing.
 - **Sync:** VanKey server or a self-hosted one (per-item sync, conflict screen, device list, password change, account deletion). The code also supports Google Drive (Android) and a folder (desktop); the first-run screen offers only the server (`Mvp.serverOnly`).
-- **Web app:** read-only, served by the server at `/app/`.
+- **Web app:** read-only, served by the server at `/app/`. It shows the unlock history and the account's signed-in sessions (sign-in and last-activity time).
 - **Interface:** Android and Windows layouts, light/dark/black themes, 6 accent colours, Vietnamese and English.
 
 ## Testing

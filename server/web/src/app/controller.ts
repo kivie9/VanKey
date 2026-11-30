@@ -7,8 +7,8 @@ import { VaultError } from '../core/errors.ts';
 import { openRecords } from '../core/records.ts';
 import { parseHeader, unwrapWithPassphrase, unwrapWithRecovery } from '../core/vault.ts';
 import type { VaultKeys, VaultPayload } from '../core/vault.ts';
-import { ApiError, NetworkError, deviceName, login, logout, refresh } from './api.ts';
-import type { Session } from './api.ts';
+import { ApiError, NetworkError, deviceName, getDevices, login, logout, refresh } from './api.ts';
+import type { DeviceInfo, Session } from './api.ts';
 import * as db from './db.ts';
 import type { Profile, StoredSession, StoredVault } from './db.ts';
 import { workerArgon2 } from './kdf.ts';
@@ -314,6 +314,29 @@ export async function sync(password?: string): Promise<void> {
     }
   } finally {
     set({ syncing: false });
+  }
+}
+
+export type DevicesResult = { ok: true; devices: DeviceInfo[] } | { ok: false; message: string };
+
+const SIGNED_OUT = 'Phiên đăng nhập đã hết hoặc trình duyệt này đã bị gỡ. Đăng xuất rồi đăng nhập lại để xem.';
+
+/** Danh sách phiên đăng nhập của tài khoản. Luôn hỏi máy chủ, không cất trên trình duyệt. */
+export async function loadDevices(): Promise<DevicesResult> {
+  try {
+    const token = await accessToken();
+    if (!token) {
+      set({ signedOut: true });
+      return { ok: false, message: SIGNED_OUT };
+    }
+    return { ok: true, devices: await getDevices(token) };
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+      await db.del('session');
+      set({ signedOut: true });
+      return { ok: false, message: SIGNED_OUT };
+    }
+    return { ok: false, message: message(e) };
   }
 }
 
