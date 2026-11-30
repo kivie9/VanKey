@@ -149,9 +149,7 @@ class _ImportScreenState extends State<ImportScreen> {
     final n = _selected.length;
     final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
-    messenger.showSnackBar(
-      SnackBar(content: Text(tr('Đã nhập {p0} mục', {'p0': n}))),
-    );
+    messenger.showMessage(tr('Đã nhập {p0} mục', {'p0': n}));
   }
 
   @override
@@ -167,38 +165,38 @@ class _ImportScreenState extends State<ImportScreen> {
               tr('Cách nhập'),
               style: Theme.of(context).textTheme.titleSmall,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: Gap.sm),
             Text(
               tr(
                 '1. Chọn file xuất từ app khác: Google Authenticator (xuất link), Aegis, 2FAS, Bitwarden, 1Password, Chrome, KeePass.',
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: Gap.sm),
             Text(tr('2. Khôi phục từ bản sao lưu mã hóa của VanKey: chọn file .vkv.')),
-            const SizedBox(height: 8),
+            const SizedBox(height: Gap.sm),
             Text(tr('3. Hoặc dán vào ô bên dưới một trong hai dạng sau:')),
-            const SizedBox(height: 8),
+            const SizedBox(height: Gap.sm),
             _ExampleBox(
               title: tr(
                 'Danh sách link otpauth:// (mỗi dòng một tài khoản 2FA)',
               ),
               example: 'otpauth://totp/GitHub:van@mail.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub',
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: Gap.sm),
             _ExampleBox(
               title: tr('CSV có dòng tiêu đề ở đầu (các cột có thể bỏ bớt):'),
               example: 'name,username,password,url,totp,folder\nGitHub,van-dev,Pass123!,github.com,JBSWY3DPEHPK3PXP,Công việc',
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: Gap.lg),
             FilledButton.icon(
               onPressed: _pickFile,
               icon: const Icon(Icons.folder_open),
               label: Padding(
-                padding: EdgeInsets.all(12),
+                padding: EdgeInsets.all(Gap.md),
                 child: Text(tr('Chọn file')),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: Gap.lg),
             TextField(
               controller: _text,
               minLines: 4,
@@ -212,11 +210,11 @@ class _ImportScreenState extends State<ImportScreen> {
                 alignLabelWithHint: true,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: Gap.md),
             OutlinedButton(
               onPressed: _text.text.trim().isEmpty ? null : _parse,
               child: Padding(
-                padding: EdgeInsets.all(12),
+                padding: EdgeInsets.all(Gap.md),
                 child: Text(tr('Đọc')),
               ),
             ),
@@ -236,10 +234,10 @@ class _ImportScreenState extends State<ImportScreen> {
                     '{p0} mục bị bỏ qua hoặc đọc chưa hết (Steam, HOTP, dòng lỗi...).',
                     {'p0': _warnings.length},
                   ),
-                  style: TextStyle(color: Colors.orange.shade700),
+                  style: TextStyle(color: AppColors.of(context).warn),
                 ),
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: Gap.sm),
             for (var i = 0; i < rows.length; i++)
               CheckboxListTile(
                 value: _selected.contains(i),
@@ -265,11 +263,11 @@ class _ImportScreenState extends State<ImportScreen> {
       bottomNavigationBar: rows == null || rows.isEmpty
           ? null
           : FormBar(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(Gap.md),
               child: FilledButton(
                 onPressed: _selected.isEmpty ? null : _import,
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(Gap.md),
                   child: Text(tr('Nhập {p0} mục', {'p0': _selected.length})),
                 ),
               ),

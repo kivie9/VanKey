@@ -14,14 +14,17 @@ import 'models.dart';
 abstract final class RecordCodec {
   static const keyInfo = 'vankey/record/v1';
 
+  /// Cùng khuôn bản mã, khóa riêng: lịch sử mở khóa (`unlock_log.dart`).
+  static const unlockInfo = 'vankey/unlock/v1';
+
   /// Đệm bản rõ đến bội số của khối này (giảm lộ kích thước).
   static const paddingBlock = 512;
 
-  static Future<Uint8List> deriveKey(Uint8List vaultKey) =>
-      const Kdf().hkdfSha256(ikm: vaultKey, salt: Uint8List(0), info: Uint8List.fromList(utf8.encode(keyInfo)));
+  static Future<Uint8List> deriveKey(Uint8List vaultKey, {String info = keyInfo}) =>
+      const Kdf().hkdfSha256(ikm: vaultKey, salt: Uint8List(0), info: Uint8List.fromList(utf8.encode(info)));
 
-  static Uint8List _aad(String vaultId, String recordId, int keyEpoch) =>
-      Uint8List.fromList(utf8.encode('$keyInfo|$vaultId|$recordId|$keyEpoch'));
+  static Uint8List _aad(String info, String vaultId, String recordId, int keyEpoch) =>
+      Uint8List.fromList(utf8.encode('$info|$vaultId|$recordId|$keyEpoch'));
 
   static Future<Uint8List> seal({
     required Uint8List recordKey,
@@ -29,6 +32,7 @@ abstract final class RecordCodec {
     required String recordId,
     required int keyEpoch,
     required Map<String, dynamic> content,
+    String info = keyInfo,
     RandomSource? random,
   }) async {
     final plain = utf8.encode(jsonEncode(content));
@@ -36,7 +40,7 @@ abstract final class RecordCodec {
     final padded = Uint8List(size)..fillRange(0, size, 0x20);
     padded.setRange(0, plain.length, plain);
     final nonce = (random ?? Csprng()).bytes(Aead.nonceLength);
-    final sealed = await Aead.seal(key: recordKey, nonce: nonce, plaintext: padded, aad: _aad(vaultId, recordId, keyEpoch));
+    final sealed = await Aead.seal(key: recordKey, nonce: nonce, plaintext: padded, aad: _aad(info, vaultId, recordId, keyEpoch));
     return (BytesBuilder()
           ..add(nonce)
           ..add(sealed))
@@ -50,13 +54,14 @@ abstract final class RecordCodec {
     required String recordId,
     required int keyEpoch,
     required Uint8List blob,
+    String info = keyInfo,
   }) async {
     if (blob.length < Aead.nonceLength + Aead.tagLength) throw const CorruptVaultException('bản ghi quá ngắn');
     final plain = await Aead.open(
       key: recordKey,
       nonce: Uint8List.sublistView(blob, 0, Aead.nonceLength),
       sealed: Uint8List.sublistView(blob, Aead.nonceLength),
-      aad: _aad(vaultId, recordId, keyEpoch),
+      aad: _aad(info, vaultId, recordId, keyEpoch),
     );
     final Object? decoded;
     try {

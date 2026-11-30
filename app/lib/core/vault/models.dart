@@ -497,6 +497,10 @@ final class VaultData {
 
   static const currentSchema = 1;
 
+  /// Khóa không còn dùng: đọc vào thì bỏ (khác trường lạ, vốn được giữ nguyên). `unlockLog` từng chứa lịch sử mở
+  /// khóa, nay lưu riêng (`unlock_log.dart`).
+  static const retiredKeys = {'unlockLog'};
+
   final int schema;
   final List<String> groups;
   final List<Item> items;
@@ -550,12 +554,12 @@ final class VaultData {
     return d;
   }
 
-  VaultData copyWith({List<String>? groups, List<Item>? items, List<Tombstone>? tombstones, Map<String, dynamic>? extra}) => VaultData(
+  VaultData copyWith({List<String>? groups, List<Item>? items, List<Tombstone>? tombstones}) => VaultData(
         schema: schema,
         groups: groups ?? this.groups,
         items: items ?? this.items,
         tombstones: tombstones ?? this.tombstones,
-        extra: extra ?? this.extra,
+        extra: extra,
       );
 
   Map<String, dynamic> toJson() => {
@@ -579,7 +583,7 @@ final class VaultData {
       tombstones: [for (final t in (j['tombstones'] as List?) ?? const []) if (t is Map<String, dynamic>) Tombstone.fromJson(t)],
       extra: {
         for (final e in j.entries)
-          if (!known.contains(e.key)) e.key: e.value,
+          if (!known.contains(e.key) && !retiredKeys.contains(e.key)) e.key: e.value,
       },
     );
   }

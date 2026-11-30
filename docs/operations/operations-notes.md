@@ -27,7 +27,7 @@ Never commit `.jks` files, `key.properties`, vault or backup files (`.vkv`, `.vk
 
 A Cron Trigger runs every day at 18:00 UTC (01:00 in Vietnam) and writes `d1/vankey-<time>.json` to the private R2 bucket `vankey-backups` (`server/src/backup.ts`). A lifecycle rule deletes files after 30 days. Set up the bucket once with `npm run backup:setup`; never give it public access.
 
-- **Contents:** `users`, `vault_meta`, `vault_records`. Vaults are encrypted, but the file also holds usernames and login-key hashes, so treat it as sensitive. Device sessions and sign-in counters (which hold IP addresses) are left out: after a restore, every device signs in again.
+- **Contents:** `users`, `vault_meta`, `vault_records`. Vaults are encrypted, but the file also holds usernames and login-key hashes, so treat it as sensitive. Device sessions, sign-in counters (which hold IP addresses) and the unlock history are left out: after a restore, every device signs in again and the server's history starts empty.
 - **Check that it works:** open the bucket in the Cloudflare dashboard and look for a file from the last day. Failures appear in the Worker's logs. A backup that stops running is not reported anywhere else.
 - **Limit:** the whole database is serialised in one run. If it grows past the Worker's CPU limit for the plan, the run fails and no file is written.
 - **Same account:** R2 and D1 share one Cloudflare account. Download a copy from time to time and keep it somewhere else.
@@ -98,5 +98,4 @@ When public registration is opened, the operator holds other people's data. Comp
 - **License:** the source code is `AGPL-3.0-only` (see [LICENSE](../../LICENSE) and the License section of [README.md](../../README.md)).
 
 ### 6.5 Known code gaps
-- Removed or expired device entries are not cleaned up automatically (the Privacy page states this).
 - The app does not ask users to agree again when the terms version changes.

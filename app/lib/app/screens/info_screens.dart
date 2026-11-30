@@ -8,6 +8,7 @@ import '../i18n.dart';
 import '../theme.dart';
 import '../update_check.dart';
 import '../widgets/ui.dart';
+import '../constants.dart';
 
 /// Hỗ trợ: các câu hỏi thường gặp.
 class HelpScreen extends StatelessWidget {
@@ -129,16 +130,16 @@ class AboutScreen extends StatelessWidget {
     body: ListView(
       padding: formPadding(MediaQuery.sizeOf(context).width),
       children: [
-        Text('VanKey', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 4),
+        Text(AppInfo.name, style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: Gap.xs),
         Text(tr('Phiên bản {p0} (bản thử nghiệm)', {'p0': appVersion})),
-        const SizedBox(height: 16),
+        const SizedBox(height: Gap.lg),
         Text(
           tr(
             'Quản lý mật khẩu, khóa và mã 2FA, mã hóa đầu cuối, dùng được khi không có mạng.',
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: Gap.lg),
         Text(
           tr('Cách bảo vệ dữ liệu'),
           style: Theme.of(context).textTheme.titleSmall,
@@ -149,35 +150,35 @@ class AboutScreen extends StatelessWidget {
             'Mã hóa XChaCha20-Poly1305, khóa dẫn xuất bằng Argon2id từ mật khẩu của bạn. Chưa có người ngoài rà soát độc lập, nên giữ thêm bản sao lưu mã hóa và mã khôi phục.',
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: Gap.lg),
         Text(
           tr('Dữ liệu rời khỏi máy khi nào'),
           style: Theme.of(context).textTheme.titleSmall,
         ),
         const SizedBox(height: 6),
         Text(tr('Chỉ khi bạn bật đồng bộ: bản đã mã hóa được gửi tới máy chủ VanKey, Google Drive hoặc thư mục bạn chọn.')),
-        const SizedBox(height: 4),
+        const SizedBox(height: Gap.xs),
         Text(tr('Kiểm tra mật khẩu rò rỉ: chỉ gửi 5 ký tự đầu của mã băm SHA-1 tới HaveIBeenPwned. Mật khẩu không rời máy.')),
-        const SizedBox(height: 4),
+        const SizedBox(height: Gap.xs),
         Text(tr('Kiểm tra bản mới: chỉ khi bạn bấm nút, app hỏi GitHub.')),
-        const SizedBox(height: 4),
+        const SizedBox(height: Gap.xs),
         Text(tr('Không có phân tích hay báo lỗi tự động.')),
         if (Legal.siteUrl.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          for (final (key, label) in [
-            ('terms', tr('Điều khoản sử dụng')),
-            ('privacy', tr('Chính sách quyền riêng tư')),
-            ('delete', tr('Xóa tài khoản và dữ liệu')),
-            ('security', tr('Bảo mật và báo lỗ hổng')),
+          const SizedBox(height: Gap.lg),
+          for (final (page, label) in [
+            (LegalPage.terms, tr('Điều khoản sử dụng')),
+            (LegalPage.privacy, tr('Chính sách quyền riêng tư')),
+            (LegalPage.delete, tr('Xóa tài khoản và dữ liệu')),
+            (LegalPage.security, tr('Bảo mật và báo lỗ hổng')),
           ])
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.article_outlined),
               title: Text(label),
-              onTap: () => Legal.open(key),
+              onTap: () => Legal.open(page),
             ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: Gap.lg),
         const _UpdateTile(),
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -192,7 +193,7 @@ class AboutScreen extends StatelessWidget {
           title: Text(tr('Giấy phép mã nguồn mở')),
           onTap: () => showLicensePage(
             context: context,
-            applicationName: 'VanKey',
+            applicationName: AppInfo.name,
             applicationVersion: appVersion,
             applicationLegalese: '© 2026 VanKey · AGPL-3.0-only',
           ),

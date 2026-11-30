@@ -6,7 +6,9 @@
 import { readFileSync } from 'node:fs';
 import { argon2id } from '../web/src/core/argon2.ts';
 import { deriveAuthKey } from '../web/src/core/auth.ts';
-import { fromB64, fromUtf8, toB64 } from '../web/src/core/bytes.ts';
+import { fromB64, fromUtf8, randomBytes, toB64, utf8 } from '../web/src/core/bytes.ts';
+import { aeadSeal, hkdfSha256 } from '../web/src/core/crypto.ts';
+import { UNLOCK_KEY_INFO } from '../web/src/core/unlock-log.ts';
 import { deriveRecordKey, META_ID, sealRecord } from '../web/src/core/records.ts';
 import type { RecordContent } from '../web/src/core/records.ts';
 import { decryptPayload, parseVault, unwrapWithPassphrase } from '../web/src/core/vault.ts';
@@ -21,7 +23,7 @@ async function post(path: string, body: unknown, token?: string): Promise<any> {
   if (token) headers.authorization = `Bearer ${token}`;
   const r = await fetch(`${base}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
   if (!r.ok) throw new Error(`${path} lỗi ${r.status}: ${await r.text()}`);
-  return r.json();
+  return r.status === 204 ? undefined : r.json();
 }
 
 const s = await post('/auth/register', { username, authKey, deviceName: 'seed', registerCode: process.env.REGISTER_CODE ?? '', termsVersion: '2026-11-27' });
@@ -42,5 +44,18 @@ const contents: [string, RecordContent][] = [
 const key = await deriveRecordKey(vaultKey);
 const changes = contents.map(([id, c]) => ({ id, expectedRev: 0, blob: toB64(sealRecord(key, parsed.vaultId, id, 1, c)) }));
 for (let i = 0; i < changes.length; i += 20) await post('/v2/records', { keyEpoch: 1, changes: changes.slice(i, i + 20) }, s.accessToken);
+
+const unlockKey = await hkdfSha256(vaultKey, new Uint8Array(0), utf8(UNLOCK_KEY_INFO));
+const events = [
+  { at: new Date(Date.now() - 3600_000).toISOString(), device: 'phone', name: 'Android', method: 'password', ok: false },
+  { at: new Date(Date.now() - 3590_000).toISOString(), device: 'phone', name: 'Android', method: 'password', ok: true },
+  { at: new Date(Date.now() - 60_000).toISOString(), device: 'pc', name: 'Windows', method: 'biometric', ok: true },
+].map((e, i) => {
+  const id = `seed-${i}`;
+  const nonce = randomBytes(24);
+  const sealed = aeadSeal(unlockKey, nonce, utf8(JSON.stringify(e)), utf8(`${UNLOCK_KEY_INFO}|${parsed.vaultId}|${id}|0`));
+  return { id, blob: toB64(new Uint8Array([...nonce, ...sealed])) };
+});
+await post('/v2/unlock-events', { events }, s.accessToken);
 
 console.log(`Đã tạo ${username} với kho mẫu (${changes.length} bản ghi). Mở ${base}/app/`);

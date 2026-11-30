@@ -16,7 +16,7 @@ import { en } from '../../../i18n/en';
 
   <h2>1. Where data lives</h2>
   <ul>
-    <li><strong>On your device:</strong> the encrypted vault (including the unlock history: time, device name, method and wrong entries), interface settings and reminders. The key to open the vault is wrapped by Android Keystore or Windows Hello if you turn on fingerprint unlock.</li>
+    <li><strong>On your device:</strong> the encrypted vault, the encrypted unlock history (time, device name, method and wrong entries), interface settings and reminders. The key to open the vault is wrapped by Android Keystore or Windows Hello if you turn on fingerprint unlock.</li>
     <li><strong>VanKey server</strong> (only if you create an account and turn on sync): see section 2.</li>
     <li><strong>Google Drive</strong> (if you choose it): the encrypted vault file in a hidden app folder on your Drive.</li>
     <li><strong>A folder you choose</strong> (if you sync through a folder): the encrypted vault file.</li>
@@ -29,9 +29,10 @@ import { en } from '../../../i18n/en';
     <li>Signed-in devices: the device name (a default name if you do not set one), sign-in time, last-seen time, and a hash of the refresh token. The token itself is not stored.</li>
     <li>The version of the Terms and the time you agreed to them at sign-up.</li>
     <li>The encrypted vault: the wrapped keys, and one separately encrypted record per item, each with a random ID, a version number and the time it was written.</li>
+    <li>Unlock history: each unlock or wrong entry is a row encrypted on your device, with a random ID and the time the server received it. The latest 500 rows per account are kept. It is not part of the server backups.</li>
     <li>Your IP address, as text, in the counters that limit brute-force attempts and sign-ups. IPv6 addresses are grouped by /64.</li>
   </ul>
-  <p>The server does <strong>not</strong> store your vault password, recovery key, 2FA codes, item names or vault contents. It still sees your username, IP address, sign-in and sync times, the number of records, the padded size of each record, and which record changes when. The unlock history is inside the encrypted data, but because the app syncs after every unlock, the server can infer roughly when you open your vault.</p>
+  <p>The server does <strong>not</strong> store your vault password, recovery key, 2FA codes, item names or vault contents. It still sees your username, IP address, sign-in and sync times, the number of records, the padded size of each record, and which record changes when. The server cannot read the unlock history, but it sees how many entries there are and when each arrives, so it can infer roughly when you open your vault.</p>
 
   <h2>3. Third parties</h2>
   <ul>
@@ -44,7 +45,8 @@ import { en } from '../../../i18n/en';
   <h2>4. How long data is kept</h2>
   <ul>
     <li><strong>Vault and account on the server:</strong> until you delete the account.</li>
-    <li><strong>Removed or expired device records:</strong> not yet cleaned up automatically. They are deleted with the account, or on request.</li>
+    <li><strong>Removed or expired device records:</strong> deleted the next time a new device signs in to the account, or with the account.</li>
+    <li><strong>Unlock history:</strong> the latest 500 entries; deleted with the account.</li>
     <li><strong>Server backups:</strong> every day, accounts (username, login-key hash, Terms consent) and the encrypted vaults are backed up to private storage on Cloudflare R2, and each backup is deleted automatically after about 30 days. Backups contain no IP addresses or device sessions. Data of a deleted account remains in older backups until they expire. The D1 database can also be restored to an earlier point in time, up to 30 days back.</li>
     <li><strong>IP and failed-sign-in counters:</strong> cleared automatically when not updated for about 24 hours.</li>
     <li><strong>On your device:</strong> until you delete the vault or uninstall the app.</li>

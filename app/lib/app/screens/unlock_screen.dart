@@ -52,7 +52,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
           FilledButton(
-            style: synced ? null : FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: synced ? null : FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error, foregroundColor: Theme.of(ctx).colorScheme.onError),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(tr('Đổi tài khoản')),
           ),

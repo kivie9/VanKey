@@ -9,6 +9,7 @@ import '../widgets/reauth.dart';
 import 'item_detail_screen.dart';
 import 'item_editor_screen.dart';
 import '../i18n.dart';
+import '../theme.dart';
 
 class RemindersScreen extends StatelessWidget {
   const RemindersScreen({super.key, required this.controller});
@@ -34,23 +35,21 @@ class RemindersScreen extends StatelessWidget {
   // Compact, light buttons: one tonal primary action, the rest as muted text links.
   static const _compact = ButtonStyle(
     visualDensity: VisualDensity.compact,
-    padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+    padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Gap.md)),
     textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
   );
 
-  static ButtonStyle get _quiet => TextButton.styleFrom(
+  static ButtonStyle _quiet(BuildContext context) => TextButton.styleFrom(
         visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.symmetric(horizontal: Gap.sm),
         textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-        foregroundColor: const Color(0xFF6B7280),
+        foregroundColor: AppColors.of(context).muted,
       );
 
   Future<void> _enableNotifications(BuildContext context) async {
     final ok = await NotificationService.instance.requestPermission();
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ok ? tr('Đã bật thông báo nhắc nhở') : tr('Chưa được cấp quyền thông báo. Bật trong cài đặt điện thoại.'))),
-      );
+      ScaffoldMessenger.of(context).showMessage(ok ? tr('Đã bật thông báo nhắc nhở') : tr('Chưa được cấp quyền thông báo. Bật trong cài đặt điện thoại.'));
     }
   }
 
@@ -81,9 +80,9 @@ class RemindersScreen extends StatelessWidget {
                 ),
               for (final a in alerts)
                 Card(
-                  margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                  margin: const EdgeInsets.fromLTRB(Gap.md, 6, Gap.md, 6),
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(Gap.md),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
                         Avatar.forItem(a.item, size: 36),
@@ -91,11 +90,11 @@ class RemindersScreen extends StatelessWidget {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(a.item.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                            Text('${_kind(a.kind)} · ${_when(a.status.daysLeft)}', style: TextStyle(color: a.status.daysLeft < 0 ? Colors.red : Colors.orange)),
+                            Text('${_kind(a.kind)} · ${_when(a.status.daysLeft)}', style: TextStyle(color: a.status.daysLeft < 0 ? AppColors.of(context).danger : AppColors.of(context).warn)),
                           ]),
                         ),
                       ]),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: Gap.xs),
                       Wrap(spacing: 4, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
                         if (a.kind == AlertKind.passwordExpiry)
                           FilledButton.tonal(
@@ -104,17 +103,17 @@ class RemindersScreen extends StatelessWidget {
                             child: Text(tr('Đổi mật khẩu')),
                           ),
                         TextButton(
-                          style: _quiet,
+                          style: _quiet(context),
                           onPressed: () => controller.snooze(a.snoozeKey, 7),
                           child: Text(tr('Nhắc lại sau 7 ngày')),
                         ),
                         TextButton(
-                          style: _quiet,
+                          style: _quiet(context),
                           onPressed: () => controller.snooze(a.snoozeKey, 365),
                           child: Text(tr('Bỏ qua')),
                         ),
                         TextButton(
-                          style: _quiet,
+                          style: _quiet(context),
                           onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(builder: (_) => ItemDetailScreen(controller: controller, itemId: a.item.id)),
                           ),

@@ -14,6 +14,7 @@ import '../widgets/ui.dart';
 import '../widgets/form_layout.dart';
 import '../i18n.dart';
 import '../widgets/common.dart';
+import '../format.dart';
 
 class SyncScreen extends StatelessWidget {
   const SyncScreen({super.key, required this.controller});
@@ -21,14 +22,6 @@ class SyncScreen extends StatelessWidget {
 
   static bool get _folderSupported => Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
-  static String ago(DateTime? t) {
-    if (t == null) return tr('chưa lần nào');
-    final d = DateTime.now().difference(t);
-    if (d.inSeconds < 60) return tr('vừa xong');
-    if (d.inMinutes < 60) return tr('{p0} phút trước', {'p0': d.inMinutes});
-    if (d.inHours < 24) return tr('{p0} giờ trước', {'p0': d.inHours});
-    return tr('{p0} ngày trước', {'p0': d.inDays});
-  }
 
   Future<void> _pickFolder(BuildContext context) async {
     final uri = await controller.external(() => FilePicker.pickDirectory(dialogTitle: tr('Chọn thư mục đồng bộ')));
@@ -38,7 +31,7 @@ class SyncScreen extends StatelessWidget {
   Future<void> _enableDrive(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     final err = await controller.enableDriveSync();
-    messenger.showSnackBar(SnackBar(content: Text(err ?? tr('Đã bật đồng bộ Google Drive'))));
+    messenger.showMessage(err ?? tr('Đã bật đồng bộ Google Drive'));
   }
 
   /// Xóa tài khoản máy chủ: xác nhận, nhập mật khẩu, rồi xóa trên máy chủ và trên máy này.
@@ -72,11 +65,11 @@ class SyncScreen extends StatelessWidget {
     final nav = Navigator.of(context);
     final err = await controller.deleteServerAccount(pw);
     if (err != null) {
-      messenger.showSnackBar(SnackBar(content: Text(err)));
+      messenger.showMessage(err);
       return;
     }
     nav.popUntil((r) => r.isFirst);
-    messenger.showSnackBar(SnackBar(content: Text(tr('Đã xóa tài khoản'))));
+    messenger.showMessage(tr('Đã xóa tài khoản'));
   }
 
   @override
@@ -138,7 +131,7 @@ class SyncScreen extends StatelessWidget {
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: 2),
-                          Text(tr('{p0}\nLần cuối: {p1}', {'p0': controller.syncLabel, 'p1': ago(controller.lastSync)}), style: Theme.of(context).textTheme.bodySmall),
+                          Text(tr('{p0}\nLần cuối: {p1}', {'p0': controller.syncLabel, 'p1': timeAgo(controller.lastSync)}), style: Theme.of(context).textTheme.bodySmall),
                         ]),
                       ),
                       if (syncing) const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
@@ -212,11 +205,11 @@ class ConflictsScreen extends StatelessWidget {
             padding: const EdgeInsets.all(10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(label, style: Theme.of(context).textTheme.labelLarge),
-              const SizedBox(height: 4),
+              const SizedBox(height: Gap.xs),
               Text(i.title, style: const TextStyle(fontWeight: FontWeight.w700)),
               if (i.subtitle.isNotEmpty) Text(i.subtitle),
-              Text('Sửa: ${i.updatedAt.toLocal().toString().split('.').first}', style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 8),
+              Text(tr('Sửa lúc {p0}', {'p0': formatDateTime(i.updatedAt)}), style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: Gap.sm),
               OutlinedButton(onPressed: onKeep, child: Text(tr('Giữ bản này'))),
             ]),
           ),
@@ -230,7 +223,7 @@ class ConflictsScreen extends StatelessWidget {
           appBar: AppBar(title: Text(tr('Mục xung đột'))),
           body: controller.conflicts.isEmpty
               ? EmptyState(icon: Icons.check_circle_outline_rounded, title: tr('Không còn xung đột'))
-              : ListView(padding: formPadding(MediaQuery.sizeOf(context).width, const EdgeInsets.all(12)), children: [
+              : ListView(padding: formPadding(MediaQuery.sizeOf(context).width, const EdgeInsets.all(Gap.md)), children: [
                   for (final c in controller.conflicts)
                     Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       _side(context, tr('Máy này'), c.local, c.winner.id == c.local.id && c.winner.hlc == c.local.hlc, () => controller.resolveConflictChoice(c, ConflictChoice.keepLocal)),

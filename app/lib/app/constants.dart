@@ -22,6 +22,9 @@ abstract final class Timing {
   /// Gộp nhiều thay đổi liên tiếp rồi mới ghi file kho.
   static const saveDebounce = Duration(milliseconds: 500);
 
+  /// Tắt đồng bộ chờ lần đang chạy tối đa chừng này.
+  static const disableSyncWait = Duration(seconds: 5);
+
   /// Gộp thay đổi rồi mới đồng bộ.
   static const syncDebounce = Duration(seconds: 3);
 
@@ -39,9 +42,21 @@ abstract final class Timing {
   static const pageIn = Duration(milliseconds: 280);
   static const pageOut = Duration(milliseconds: 240);
 
-  /// Hỏi dịch vụ kiểm tra mật khẩu bị lộ.
-  static const hibpConnect = Duration(seconds: 10);
-  static const hibpResponse = Duration(seconds: 15);
+  /// Gọi dịch vụ ngoài (HaveIBeenPwned, GitHub): chờ kết nối và chờ trả lời tối đa chừng này.
+  static const webConnect = Duration(seconds: 10);
+  static const webResponse = Duration(seconds: 15);
+
+  /// Thông báo "có lần nhập sai trước lần mở khóa này".
+  static const failedAttemptsSnack = Duration(seconds: 10);
+
+  /// Nhịp đọc khung hình camera để tìm mã QR.
+  static const qrScanInterval = Duration(milliseconds: 700);
+}
+
+/// Thông tin cố định của ứng dụng.
+abstract final class AppInfo {
+  /// Tên hiển thị, tiêu đề cửa sổ/thông báo và User-Agent khi gọi dịch vụ ngoài.
+  static const name = 'VanKey';
 }
 
 /// Khóa kho và chống đoán mật khẩu.
@@ -106,7 +121,20 @@ abstract final class AccountPolicy {
         PasswordIssue.tooWeak => tr('Mật khẩu quá dễ đoán. Dài hơn, hoặc ghép vài từ không liên quan.'),
         null => null,
       };
-  static final _username = RegExp(r'^[a-z0-9][a-z0-9._-]{2,31}$');
+  /// Tên đăng nhập: [usernameMinLength]–[usernameMaxLength] ký tự, bắt đầu bằng chữ hoặc số.
+  /// Khớp `USERNAME_RE` trong server/src/handler.ts (có test đối chiếu).
+  static const usernameMinLength = 3;
+  static const usernameMaxLength = 32;
+  static const usernamePattern = r'^[a-z0-9][a-z0-9._-]{2,31}$';
+  static final _username = RegExp(usernamePattern);
+
+  /// Mô tả quy tắc tên đăng nhập (đã dịch).
+  static String get usernameRule => tr('{p0} đến {p1} ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang',
+      {'p0': usernameMinLength, 'p1': usernameMaxLength});
+
+  /// Lời báo tên đăng nhập không hợp lệ (đã dịch).
+  static String get usernameError => tr('Tên đăng nhập gồm {p0} đến {p1} ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang.',
+      {'p0': usernameMinLength, 'p1': usernameMaxLength});
 
   /// Chuẩn hóa tên đăng nhập (bỏ khoảng trắng đầu cuối, chữ thường); null nếu không hợp lệ.
   static String? normalizeUsername(String raw) {
@@ -135,6 +163,9 @@ abstract final class ServerPolicy {
 
   /// Tên hiện cho người dùng ở lựa chọn máy chủ VanKey.
   static const officialName = 'vankeyapp.onigix.com';
+
+  /// Điền sẵn vào ô địa chỉ máy chủ tự dựng. Ô chỉ có đúng chuỗi này coi như chưa nhập.
+  static const urlPrefill = '$secureScheme://';
 }
 
 /// Tên file và khóa JSON lưu cục bộ.
@@ -142,6 +173,12 @@ abstract final class Storage {
   static const settingsFile = 'settings.json';
   static const backupFileName = 'vankey-backup.vkv';
   static const backupMime = 'application/octet-stream';
+
+  /// Xuất không mã hóa.
+  static const csvExportName = 'vankey-export.csv';
+  static const csvMime = 'text/csv';
+  static const otpauthExportName = 'vankey-2fa.txt';
+  static const textMime = 'text/plain';
 }
 
 /// Khóa trong settings.json.
@@ -162,11 +199,29 @@ abstract final class SettingsKey {
   static const serverUrl = 'serverUrl';
 }
 
-/// Giá trị ngôn ngữ.
+/// Giá trị ngôn ngữ (lưu trong settings.json).
 abstract final class LangCode {
   static const vi = 'vi';
   static const en = 'en';
   static const system = 'system';
+
+  /// Các lựa chọn theo thứ tự hiện trong hộp chọn.
+  static const choices = [system, vi, en];
+
+  /// Tên hiện cho người dùng. Tên ngôn ngữ viết bằng chính ngôn ngữ đó, không dịch.
+  static String label(String code) => switch (code) {
+        vi => 'Tiếng Việt',
+        en => 'English',
+        _ => tr('Hệ thống'),
+      };
+}
+
+/// Giá trị chế độ sáng/tối (lưu trong settings.json).
+abstract final class ThemeCode {
+  static const light = 'light';
+  static const dark = 'dark';
+  static const system = 'system';
+  static const all = {light, dark, system};
 }
 
 /// Hiển thị giá trị bí mật khi đang ẩn.

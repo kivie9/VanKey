@@ -14,6 +14,7 @@ import '../widgets/tag_badge.dart';
 import '../widgets/ui.dart';
 import '../group_actions.dart';
 import '../i18n.dart';
+import '../widgets/common.dart';
 
 /// Chiều rộng tối đa của form: trên cửa sổ Windows rộng, ô nhập không được kéo dài hết màn hình.
 const _formMaxWidth = 560.0;
@@ -21,7 +22,7 @@ const _formMaxWidth = 560.0;
 /// Lề ngang: 16 px trên điện thoại; trên màn rộng thì căn form ở giữa, rộng tối đa [_formMaxWidth].
 EdgeInsets _formPadding(double w) {
   final side = w > _formMaxWidth + 32 ? (w - _formMaxWidth) / 2 : 16.0;
-  return EdgeInsets.fromLTRB(side, 16, side, 16);
+  return EdgeInsets.fromLTRB(side, Gap.lg, side, Gap.lg);
 }
 
 /// Thêm mục mới, hoặc sửa mục có sẵn ([existing]).
@@ -204,7 +205,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(label, style: t.labelSmall),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: Gap.xs),
                   Text(
                     Mask.dotsLong,
                     style: t.bodyLarge?.copyWith(
@@ -309,13 +310,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
           if (keep == false) {
             final messenger = ScaffoldMessenger.of(context);
             Navigator.of(context).pop();
-            messenger.showSnackBar(
-              SnackBar(
-                content: Text(
-                  tr('Đã có sẵn trong mục «{p0}»', {'p0': dup.title}),
-                ),
-              ),
-            );
+            messenger.showMessage(tr('Đã có sẵn trong mục «{p0}»', {'p0': dup.title}));
           }
           return;
         }
@@ -402,6 +397,140 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
     Navigator.of(context).pop();
   }
 
+  /// Ô chọn thẻ ngay dưới tên: chọn nhanh, có logo chữ cái và màu của thẻ.
+  Widget _groupPicker() {
+    return InkWell(
+      mouseCursor: WidgetStateMouseCursor.clickable,
+      borderRadius: BorderRadius.circular(Radii.md),
+      onTap: () async {
+        final v = await pickGroup(
+          context,
+          widget.controller,
+          current: _group.text.trim(),
+        );
+        if (v != null) setState(() => _group.text = v);
+      },
+      child: InputDecorator(
+        isEmpty: false,
+        decoration: InputDecoration(
+          labelText: tr('Thẻ'),
+          prefixIcon: Padding(
+            padding: const EdgeInsets.all(10),
+            child: TagBadge(
+              name: _group.text.trim(),
+              color: widget.controller.tagColor(_group.text.trim()),
+              size: 24,
+            ),
+          ),
+          suffixIcon: const Icon(Icons.unfold_more_rounded),
+        ),
+        child: Text(
+          _group.text.trim().isEmpty
+              ? tr('Không có thẻ')
+              : _group.text.trim(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
+
+  /// Ô nhập một trường theo mẫu của loại mục (ẩn/hiện, nút tạo mật khẩu).
+  Widget _templateField(FieldTemplate t) {
+    return TextField(
+      controller: _values[t.key],
+      obscureText:
+          t.secret &&
+          t.kind != 'multiline' &&
+          !_shown.contains(t.key),
+      minLines: t.kind == 'multiline' ? 3 : 1,
+      maxLines: t.kind == 'multiline' ? 6 : 1,
+      autocorrect: false,
+      enableSuggestions: false,
+      onChanged: t.key == 'password'
+          ? (_) => setState(() {})
+          : null,
+      decoration: InputDecoration(
+        labelText: L.fieldKey(t.key),
+        suffixIcon: t.secret && t.kind != 'multiline'
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (t.key == 'password')
+                    IconButton(
+                      tooltip: tr('Tạo mật khẩu'),
+                      icon: const Icon(Icons.auto_fix_high),
+                      onPressed: () => setState(() {
+                        _values[t.key]!.text =
+                            PasswordGenerator.generate(length: 20);
+                        _shown.add(t.key);
+                      }),
+                    ),
+                  IconButton(
+                    tooltip: _shown.contains(t.key)
+                        ? tr('Ẩn')
+                        : tr('Hiện'),
+                    icon: Icon(
+                      _shown.contains(t.key)
+                          ? Icons.visibility_off
+                          : Icons.visibility,
+                    ),
+                    onPressed: () => setState(
+                      () => _shown.contains(t.key)
+                          ? _shown.remove(t.key)
+                          : _shown.add(t.key),
+                    ),
+                  ),
+                ],
+              )
+            : null,
+      ),
+    );
+  }
+
+  /// Một dòng trường tùy ý: tên, giá trị, ẩn/hiện, xóa.
+  Widget _customRow(int i) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 2,
+          child: TextField(
+            controller: _custom[i].label,
+            decoration: InputDecoration(labelText: tr('Tên trường')),
+          ),
+        ),
+        const SizedBox(width: Gap.sm),
+        Expanded(
+          flex: 3,
+          child: TextField(
+            controller: _custom[i].value,
+            obscureText: _custom[i].secret,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(labelText: tr('Giá trị')),
+          ),
+        ),
+        IconButton(
+          tooltip: _custom[i].secret ? tr('Hiện') : tr('Ẩn'),
+          icon: Icon(
+            _custom[i].secret
+                ? Icons.visibility_off
+                : Icons.visibility,
+          ),
+          onPressed: () =>
+              setState(() => _custom[i].secret = !_custom[i].secret),
+        ),
+        IconButton(
+          tooltip: tr('Xóa trường'),
+          icon: const Icon(Icons.remove_circle_outline),
+          onPressed: () =>
+              setState(() => _custom.removeAt(i).dispose()),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final templates = ItemTemplates.of(_type);
@@ -443,102 +572,20 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
               controller: _title,
               decoration: InputDecoration(labelText: tr('Tên')),
             ),
-            const SizedBox(height: 12),
-            // Thẻ ngay dưới tên: chọn nhanh, có logo chữ cái và màu của thẻ.
-            InkWell(
-              mouseCursor: WidgetStateMouseCursor.clickable,
-              borderRadius: BorderRadius.circular(Radii.md),
-              onTap: () async {
-                final v = await pickGroup(
-                  context,
-                  widget.controller,
-                  current: _group.text.trim(),
-                );
-                if (v != null) setState(() => _group.text = v);
-              },
-              child: InputDecorator(
-                isEmpty: false,
-                decoration: InputDecoration(
-                  labelText: tr('Thẻ'),
-                  prefixIcon: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: TagBadge(
-                      name: _group.text.trim(),
-                      color: widget.controller.tagColor(_group.text.trim()),
-                      size: 24,
-                    ),
-                  ),
-                  suffixIcon: const Icon(Icons.unfold_more_rounded),
-                ),
-                child: Text(
-                  _group.text.trim().isEmpty
-                      ? tr('Không có thẻ')
-                      : _group.text.trim(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: Gap.md),
+            _groupPicker(),
+            const SizedBox(height: Gap.md),
             for (final t in templates) ...[
               if ((t.key == 'content' ? _noteWasSecret : t.secret) &&
                   t.kind == 'multiline' &&
                   _isLocked(t.key, _values[t.key]!))
                 _maskedBlock(t.key, L.fieldKey(t.key))
               else
-                TextField(
-                  controller: _values[t.key],
-                  obscureText:
-                      t.secret &&
-                      t.kind != 'multiline' &&
-                      !_shown.contains(t.key),
-                  minLines: t.kind == 'multiline' ? 3 : 1,
-                  maxLines: t.kind == 'multiline' ? 6 : 1,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  onChanged: t.key == 'password'
-                      ? (_) => setState(() {})
-                      : null,
-                  decoration: InputDecoration(
-                    labelText: L.fieldKey(t.key),
-                    suffixIcon: t.secret && t.kind != 'multiline'
-                        ? Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (t.key == 'password')
-                                IconButton(
-                                  tooltip: tr('Tạo mật khẩu'),
-                                  icon: const Icon(Icons.auto_fix_high),
-                                  onPressed: () => setState(() {
-                                    _values[t.key]!.text =
-                                        PasswordGenerator.generate(length: 20);
-                                    _shown.add(t.key);
-                                  }),
-                                ),
-                              IconButton(
-                                tooltip: _shown.contains(t.key)
-                                    ? tr('Ẩn')
-                                    : tr('Hiện'),
-                                icon: Icon(
-                                  _shown.contains(t.key)
-                                      ? Icons.visibility_off
-                                      : Icons.visibility,
-                                ),
-                                onPressed: () => setState(
-                                  () => _shown.contains(t.key)
-                                      ? _shown.remove(t.key)
-                                      : _shown.add(t.key),
-                                ),
-                              ),
-                            ],
-                          )
-                        : null,
-                  ),
-                ),
+                _templateField(t),
               if (t.key == 'password' && _values[t.key]!.text.isNotEmpty)
                 StrengthMeter(PasswordStrength.estimate(_values[t.key]!.text)),
               if (t.key == 'content') _noteSecretSwitch(),
-              const SizedBox(height: 12),
+              const SizedBox(height: Gap.md),
             ],
             if (_type == ItemType.login ||
                 _type == ItemType.totp ||
@@ -568,7 +615,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: Gap.md),
             ],
             if (templates.any((t) => t.key == 'password')) ...[
               DropdownButtonFormField<int>(
@@ -585,49 +632,11 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                 ],
                 onChanged: (v) => setState(() => _reminderMonths = v ?? 0),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: Gap.md),
             ],
             for (var i = 0; i < _custom.length; i++) ...[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: TextField(
-                      controller: _custom[i].label,
-                      decoration: InputDecoration(labelText: tr('Tên trường')),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 3,
-                    child: TextField(
-                      controller: _custom[i].value,
-                      obscureText: _custom[i].secret,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: InputDecoration(labelText: tr('Giá trị')),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: _custom[i].secret ? tr('Hiện') : tr('Ẩn'),
-                    icon: Icon(
-                      _custom[i].secret
-                          ? Icons.visibility_off
-                          : Icons.visibility,
-                    ),
-                    onPressed: () =>
-                        setState(() => _custom[i].secret = !_custom[i].secret),
-                  ),
-                  IconButton(
-                    tooltip: tr('Xóa trường'),
-                    icon: const Icon(Icons.remove_circle_outline),
-                    onPressed: () =>
-                        setState(() => _custom.removeAt(i).dispose()),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
+              _customRow(i),
+              const SizedBox(height: Gap.md),
             ],
             Align(
               alignment: Alignment.centerLeft,
@@ -638,7 +647,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                 label: Text(tr('Thêm trường tùy ý')),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: Gap.xs),
             if (_type != ItemType.note) ...[
               if (_noteWasSecret && _isLocked('notes', _notes))
                 _maskedBlock('notes', tr('Ghi chú'))

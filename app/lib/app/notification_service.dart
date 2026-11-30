@@ -7,6 +7,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../core/security/reminders.dart';
 import '../core/vault/models.dart';
 import './i18n.dart';
+import 'constants.dart';
 
 /// Đặt lịch thông báo nhắc hạn bằng hệ thống (hoạt động cả khi app đóng, và được đặt lại sau khi khởi động máy).
 /// Nội dung chỉ gồm tên dịch vụ và hạn, không có bí mật.
@@ -64,7 +65,7 @@ class NotificationService {
       if (item == null) continue;
       await _plugin.zonedSchedule(
         id: id++,
-        title: 'VanKey',
+        title: AppInfo.name,
         body: describe(n, item),
         scheduledDate: tz.TZDateTime.from(n.fireAt, tz.UTC),
         notificationDetails: NotificationDetails(

@@ -14,6 +14,7 @@ import 'import_screen.dart';
 import 'qr_scan_screen.dart';
 import 'quick_view_screen.dart';
 import 'reminders_screen.dart';
+import '../demo_actions.dart';
 import 'settings_tab.dart';
 import 'sync_screen.dart';
 import 'trash_screen.dart';

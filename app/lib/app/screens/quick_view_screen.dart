@@ -9,6 +9,7 @@ import '../vault_controller.dart';
 import '../widgets/common.dart';
 import 'item_editor_screen.dart';
 import '../i18n.dart';
+import '../theme.dart';
 
 /// Xem nhanh mã 2FA từ một khóa, không lưu gì vào kho.
 class QuickViewScreen extends StatefulWidget {
@@ -74,17 +75,17 @@ class _QuickViewScreenState extends State<QuickViewScreen> {
             contentPadding: const EdgeInsets.all(20),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: Gap.lg),
         FilledButton(
           onPressed: _input.text.trim().isEmpty ? null : _check,
           child: Padding(
-            padding: EdgeInsets.all(12),
+            padding: EdgeInsets.all(Gap.md),
             child: Text(tr('Kiểm tra')),
           ),
         ),
         if (_error != null) ErrorText(_error!),
         if (_params != null) ...[
-          const SizedBox(height: 24),
+          const SizedBox(height: Gap.xl),
           Clock(
             builder: (context, now) => Center(
               child: Transform.scale(
@@ -93,7 +94,7 @@ class _QuickViewScreenState extends State<QuickViewScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: Gap.xl),
           OutlinedButton.icon(
             icon: const Icon(Icons.save_outlined),
             label: Text(tr('Lưu vào kho')),

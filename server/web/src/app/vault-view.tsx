@@ -15,6 +15,8 @@ import type { IconName } from './icons.tsx';
 import { FIELD_LABELS, TYPE_LABELS, TYPE_ORDER, fold, safeUrl, tagColor } from './labels.ts';
 import { Logo } from './logos.tsx';
 import './vault.css';
+import { LOCALE, StorageKeys, Timing } from './config.ts';
+import { formatDateTime, formatDateTimeShort, minutesSince } from './format.ts';
 
 const TYPE_ICONS: Record<string, IconName> = {
   login: 'person',
@@ -31,6 +33,7 @@ type SortBy = 'name' | 'updated' | 'created';
 type GroupBy = 'group' | 'type' | 'none';
 /** 'all' | 'totp' | 'logins' | 'unlocks' | 'type:<loại>' | 'group:<thẻ>' */
 type Section = string;
+const isHistory = (s: Section) => s === 'unlocks' || s === 'logins';
 
 const hasCode = (i: Item) => !!i.totp?.secret;
 /** Giống app: mục loại "Mã 2FA" có khóa chỉ hiện ở trang Mã 2FA. */
@@ -43,7 +46,7 @@ const fieldLabel = (f: Field) => (f.label ? f.label : f.key ? (FIELD_LABELS[f.ke
 function usePref<T extends string>(key: string, initial: T, allowed: readonly T[]): [T, (v: T) => void] {
   const [v, setV] = useState<T>(() => {
     try {
-      const s = localStorage.getItem(`vankey.${key}`) as T | null;
+      const s = localStorage.getItem(StorageKeys.prefPrefix + key) as T | null;
       return s && allowed.includes(s) ? s : initial;
     } catch {
       return initial;
@@ -54,7 +57,7 @@ function usePref<T extends string>(key: string, initial: T, allowed: readonly T[
     (n: T) => {
       setV(n);
       try {
-        localStorage.setItem(`vankey.${key}`, n);
+        localStorage.setItem(StorageKeys.prefPrefix + key, n);
       } catch {
         // bỏ qua
       }
@@ -73,7 +76,7 @@ function Toast() {
     showToast = (s) => {
       setText(s);
       clearTimeout(t);
-      t = window.setTimeout(() => setText(''), 2200);
+      t = window.setTimeout(() => setText(''), Timing.toast);
     };
     return () => clearTimeout(t);
   }, []);
@@ -92,12 +95,28 @@ async function copy(text: string, what: string, secret: boolean): Promise<void> 
 
 // ---------- 2FA ----------
 
+// Một đồng hồ dùng chung, chỉ chạy khi có nơi cần. Chỉ thẻ và hộp thoại đang hiện mã mới vẽ lại mỗi giây,
+// không vẽ lại cả màn kho.
+const clockListeners = new Set<(now: number) => void>();
+let clockTimer = 0;
+
 function useNow(active: boolean): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!active) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
+    setNow(Date.now());
+    clockListeners.add(setNow);
+    clockTimer ||= window.setInterval(() => {
+      const t = Date.now();
+      for (const listener of clockListeners) listener(t);
+    }, 1000);
+    return () => {
+      clockListeners.delete(setNow);
+      if (clockListeners.size === 0) {
+        clearInterval(clockTimer);
+        clockTimer = 0;
+      }
+    };
   }, [active]);
   return now;
 }
@@ -135,7 +154,8 @@ const formatCode = (code: string) => (code.length === 6 ? `${code.slice(0, 3)} $
 
 // ---------- Thẻ trong lưới ----------
 
-function Card({ it, codes, now, onOpen }: { it: Item; codes: boolean; now: number; onOpen: (it: Item) => void }) {
+function Card({ it, codes, onOpen }: { it: Item; codes: boolean; onOpen: (it: Item) => void }) {
+  const now = useNow(codes);
   const otp = useOtp(codes ? it.totp : null, now);
   const sub = subtitle(it);
   const title = (
@@ -236,10 +256,9 @@ function IconLink({ icon, label, href }: { icon: IconName; label: string; href: 
   );
 }
 
-const dateVi = (s?: string) => (s ? new Date(s).toLocaleString('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }) : '');
-
-function DetailDialog({ it, now, onClose }: { it: Item; now: number; onClose: () => void }) {
+function DetailDialog({ it, onClose }: { it: Item; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const now = useNow(!!it.totp?.secret);
   const otp = useOtp(it.totp?.secret ? it.totp : null, now);
   useEffect(() => {
     const d = ref.current;
@@ -296,8 +315,8 @@ function DetailDialog({ it, now, onClose }: { it: Item; now: number; onClose: ()
         </div>
 
         <footer class="detail-foot muted small">
-          {it.updatedAt && <span>Sửa lần cuối {dateVi(it.updatedAt)}</span>}
-          {it.createdAt && <span>Tạo {dateVi(it.createdAt)}</span>}
+          {it.updatedAt && <span>Sửa lần cuối {formatDateTimeShort(it.updatedAt)}</span>}
+          {it.createdAt && <span>Tạo {formatDateTimeShort(it.createdAt)}</span>}
           <span>Sửa mục này trên app.</span>
         </footer>
       </div>
@@ -309,8 +328,8 @@ function DetailDialog({ it, now, onClose }: { it: Item; now: number; onClose: ()
 
 function relTime(ms: number): string {
   if (!ms) return 'Chưa đồng bộ';
-  const m = Math.round((Date.now() - ms) / 60_000);
-  return m < 1 ? 'Đồng bộ vừa xong' : m < 60 ? `Đồng bộ ${m} phút trước` : `Đồng bộ lúc ${new Date(ms).toLocaleString('vi-VN')}`;
+  const m = minutesSince(ms);
+  return m < 1 ? 'Đồng bộ vừa xong' : m < 60 ? `Đồng bộ ${m} phút trước` : `Đồng bộ lúc ${formatDateTime(ms)}`;
 }
 
 function TopBar({ s, onMenu }: { s: State; onMenu: () => void }) {
@@ -365,32 +384,47 @@ function NavRow(props: { selected: boolean; onClick: () => void; icon?: IconName
 /** Bản cài mới nhất của app (Android APK, bộ cài Windows) trên GitHub Releases. */
 const LATEST_RELEASE = 'https://github.com/kivie9/VanKey/releases/latest';
 
-function NavLink({ href, icon, label, hint }: { href: string; icon: IconName; label: string; hint: string }) {
+function NavLink({ href, icon, label, title }: { href: string; icon: IconName; label: string; title: string }) {
   return (
-    <a class="nav-row" href={href} target="_blank" rel="noopener noreferrer">
+    <a class="nav-row" href={href} target="_blank" rel="noopener noreferrer" title={title}>
       <span class="nav-icon">
         <Icon name={icon} />
       </span>
       <span class="nav-label ellipsis">{label}</span>
-      <span class="nav-count">{hint}</span>
       <Icon name="external" size={14} class="nav-ext" />
     </a>
   );
 }
 
 function Sidebar({ live, section, onSelect, open }: { live: Item[]; section: Section; onSelect: (s: Section) => void; open: boolean }) {
-  const vault = live.filter(inVault);
-  const types = TYPE_ORDER.map((t) => [t, vault.filter((i) => i.type === t).length] as const).filter(([, n]) => n > 0);
-  const groupNames = [...new Set(vault.map((i) => i.group ?? '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+  const { total, codeCount, types, groups } = useMemo(() => {
+    const byType = new Map<string, number>();
+    const byGroup = new Map<string, number>();
+    let total = 0;
+    let codeCount = 0;
+    for (const i of live) {
+      if (hasCode(i)) codeCount++;
+      if (!inVault(i)) continue;
+      total++;
+      byType.set(i.type, (byType.get(i.type) ?? 0) + 1);
+      if (i.group) byGroup.set(i.group, (byGroup.get(i.group) ?? 0) + 1);
+    }
+    return {
+      total,
+      codeCount,
+      types: TYPE_ORDER.flatMap((t) => (byType.has(t) ? [[t, byType.get(t)!] as const] : [])),
+      groups: [...byGroup].sort(([a], [b]) => compareVi(a, b)),
+    };
+  }, [live]);
   const [confirmOut, setConfirmOut] = useState(false);
   return (
     <nav class={`vside${open ? ' open' : ''}`} aria-label="Danh mục">
-      <NavRow selected={section === 'all'} onClick={() => onSelect('all')} icon="grid" label="Tất cả" count={vault.length} />
+      <NavRow selected={section === 'all'} onClick={() => onSelect('all')} icon="grid" label="Tất cả" count={total} />
       {types.map(([t, n]) => (
         <NavRow key={t} selected={section === `type:${t}`} onClick={() => onSelect(`type:${t}`)} icon={TYPE_ICONS[t] ?? 'note'} label={TYPE_LABELS[t] ?? t} count={n} />
       ))}
-      {groupNames.length > 0 && <div class="nav-section">THẺ</div>}
-      {groupNames.map((g) => (
+      {groups.length > 0 && <div class="nav-section">THẺ</div>}
+      {groups.map(([g, n]) => (
         <NavRow
           key={g}
           selected={section === `group:${g}`}
@@ -401,19 +435,14 @@ function Sidebar({ live, section, onSelect, open }: { live: Item[]; section: Sec
             </span>
           }
           label={g}
-          count={vault.filter((i) => i.group === g).length}
+          count={n}
         />
       ))}
       <div class="nav-divider" />
-      <NavRow selected={section === 'totp'} onClick={() => onSelect('totp')} icon="shield" label="Mã 2FA" count={live.filter(hasCode).length} />
-      <div class="nav-section">LỊCH SỬ</div>
-      <NavRow selected={section === 'logins'} onClick={() => onSelect('logins')} icon="devices" label="Lịch sử đăng nhập" />
-      <NavRow selected={section === 'unlocks'} onClick={() => onSelect('unlocks')} icon="history" label="Lịch sử mở khóa" />
+      <NavRow selected={section === 'totp'} onClick={() => onSelect('totp')} icon="shield" label="Mã 2FA" count={codeCount} />
+      <NavRow selected={isHistory(section)} onClick={() => onSelect('unlocks')} icon="history" label="Lịch sử" />
       <div class="nav-spacer" />
-      <div class="nav-section">TẢI APP</div>
-      <NavLink href={LATEST_RELEASE} icon="phone" label="Android" hint="APK" />
-      <NavLink href={LATEST_RELEASE} icon="desktop" label="Windows" hint="Bộ cài" />
-      <div class="nav-divider" />
+      <NavLink href={LATEST_RELEASE} icon="download" label="Tải app" title="Bản cài cho Android và Windows" />
       {confirmOut ? (
         <div class="nav-confirm">
           <p>Đăng xuất và xóa kho đã tải khỏi trình duyệt này? Dữ liệu trên máy chủ và các thiết bị khác giữ nguyên.</p>
@@ -436,13 +465,16 @@ function Sidebar({ live, section, onSelect, open }: { live: Item[]; section: Sec
 
 // ---------- Màn hình kho ----------
 
+/** Dùng một Collator: nhanh hơn nhiều so với gọi `localeCompare` kèm ngôn ngữ ở mỗi lần so. */
+const compareVi = new Intl.Collator(LOCALE).compare;
+
 function sortItems(items: Item[], by: SortBy): Item[] {
   return items.sort((a, b) =>
     by === 'updated'
       ? (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '')
       : by === 'created'
         ? (b.createdAt ?? '').localeCompare(a.createdAt ?? '')
-        : a.title.toLowerCase().localeCompare(b.title.toLowerCase(), 'vi'),
+        : compareVi(a.title.toLowerCase(), b.title.toLowerCase()),
   );
 }
 
@@ -451,9 +483,11 @@ function groupItems(items: Item[], by: GroupBy): [string, Item[]][] {
   const m = new Map<string, Item[]>();
   for (const i of items) {
     const k = by === 'group' ? i.group || UNTAGGED : (TYPE_LABELS[i.type] ?? 'Ghi chú');
-    m.set(k, [...(m.get(k) ?? []), i]);
+    const list = m.get(k);
+    if (list) list.push(i);
+    else m.set(k, [i]);
   }
-  return [...m.entries()].sort(([a], [b]) => (a === UNTAGGED ? 1 : b === UNTAGGED ? -1 : a.localeCompare(b, 'vi')));
+  return [...m.entries()].sort(([a], [b]) => (a === UNTAGGED ? 1 : b === UNTAGGED ? -1 : compareVi(a, b)));
 }
 
 const searchText = (i: Item) => fold([i.title, i.group ?? '', ...(i.fields ?? []).filter((f) => !f.secret).map((f) => f.value)].join(' '));
@@ -485,7 +519,6 @@ export function VaultScreen({ s }: { s: State }) {
     return { favs: q ? [] : items.filter((i) => i.favorite), groups: groupItems(items, groupBy), total: items.length };
   }, [live, index, section, q, sortBy, groupBy, codes]);
 
-  const now = useNow(codes || !!live.find((i) => i.id === openId)?.totp?.secret);
   const open = openId ? (live.find((i) => i.id === openId) ?? null) : null;
 
   useEffect(() => {
@@ -511,7 +544,7 @@ export function VaultScreen({ s }: { s: State }) {
   const grid = (list: Item[]) => (
     <div class="vgrid">
       {list.map((i) => (
-        <Card key={i.id} it={i} codes={codes} now={now} onOpen={(it) => setOpenId(it.id)} />
+        <Card key={i.id} it={i} codes={codes} onOpen={(it) => setOpenId(it.id)} />
       ))}
     </div>
   );
@@ -535,8 +568,22 @@ export function VaultScreen({ s }: { s: State }) {
         />
         {menuOpen && <div class="vscrim" onClick={() => setMenuOpen(false)} />}
         <main class="vmain">
-          {section === 'logins' || section === 'unlocks' ? (
-            <div class="vscroll">{section === 'logins' ? <LoginHistory online={s.online} /> : s.payload && <UnlockHistory payload={s.payload} />}</div>
+          {isHistory(section) ? (
+            <div class="vscroll">
+              <div class="segmented history-tabs" role="radiogroup" aria-label="Loại lịch sử">
+                {(
+                  [
+                    ['unlocks', 'Mở khóa'],
+                    ['logins', 'Đăng nhập'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button key={k} type="button" role="radio" aria-checked={section === k} class={section === k ? 'sel' : ''} onClick={() => setSection(k)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {section === 'logins' ? <LoginHistory online={s.online} /> : <UnlockHistory online={s.online} />}
+            </div>
           ) : (
             <>
               <div class="vtools">
@@ -619,7 +666,7 @@ export function VaultScreen({ s }: { s: State }) {
           )}
         </main>
       </div>
-      {open && <DetailDialog key={open.id} it={open} now={now} onClose={() => setOpenId(null)} />}
+      {open && <DetailDialog key={open.id} it={open} onClose={() => setOpenId(null)} />}
       <Toast />
     </div>
   );

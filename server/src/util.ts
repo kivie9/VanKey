@@ -59,10 +59,13 @@ export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-/** Cloudflare Workers giới hạn PBKDF2 ở 100000 vòng. */
-export const PBKDF2_ITERATIONS = 100000;
+/**
+ * Số vòng PBKDF2 của tài khoản cũ (mức tối đa Cloudflare Workers cho phép). Tài khoản mới dùng `KDF_ITERATIONS`
+ * trong handler.ts; tài khoản cũ được băm lại ở lần đăng nhập đúng kế tiếp.
+ */
+export const LEGACY_KDF_ITERATIONS = 100000;
 
-export async function pbkdf2(password: Uint8Array, salt: Uint8Array, iterations = PBKDF2_ITERATIONS): Promise<Uint8Array> {
+export async function pbkdf2(password: Uint8Array, salt: Uint8Array, iterations = LEGACY_KDF_ITERATIONS): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey('raw', password as BufferSource, 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salt as BufferSource, iterations }, key, 256);
   return new Uint8Array(bits);

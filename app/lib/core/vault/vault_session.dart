@@ -24,6 +24,39 @@ final class VaultSession {
   /// Dữ liệu kho (JSON). Người gọi sửa trực tiếp rồi gọi [save].
   Map<String, dynamic> payload;
 
+  /// Chạy [op] với **bản sao** vault key. Mọi thao tác bất đồng bộ phải đi qua đây: [close] ghi đè 0 lên vault key,
+  /// nên thao tác đang chạy dở mà đọc thẳng khóa sẽ mã hóa bằng khóa rỗng và ghi ra file không bao giờ mở được.
+  Future<T> _withKey<T>(Future<T> Function(Uint8List key) op) async {
+    _ensureOpen();
+    final copy = Uint8List.fromList(_vaultKey);
+    try {
+      return await op(copy);
+    } finally {
+      copy.fillRange(0, copy.length, 0);
+    }
+  }
+
+  /// Khóa dẫn xuất từ vault key, tính một lần cho mỗi mục đích. Đồng bộ mã hóa và giải mã từng bản ghi, nên tính
+  /// lại mỗi lần là hàng nghìn phép HKDF thừa với kho lớn. Chỉ giữ byte (không giữ Future): phiên được gửi sang
+  /// isolate khi đổi mật khẩu.
+  final Map<String, Uint8List> _derived = {};
+
+  Future<Uint8List> _subKey(String info) async {
+    final cached = _derived[info];
+    if (cached != null) return Uint8List.fromList(cached);
+    final key = await _withKey((k) => RecordCodec.deriveKey(k, info: info));
+    _ensureOpen(); // phiên có thể đã đóng trong lúc chờ
+    _derived[info] = key;
+    return Uint8List.fromList(key);
+  }
+
+  void _dropSubKeys() {
+    for (final key in _derived.values) {
+      key.fillRange(0, key.length, 0);
+    }
+    _derived.clear();
+  }
+
   VaultHeader get header => _header;
   String get vaultId => _header.vaultId;
   bool get isClosed => _closed;
@@ -153,14 +186,14 @@ final class VaultSession {
     _ensureOpen();
     final file = VaultFileCodec.parse(fileBytes);
     if (file.header.vaultId != vaultId) throw const CorruptVaultException('bản trên máy chủ thuộc kho khác');
-    return (file.header, await VaultFileCodec.decrypt(file, _vaultKey));
+    return (file.header, await _withKey((key) => VaultFileCodec.decrypt(file, key)));
   }
 
   /// Mã hóa một bản ghi của đồng bộ theo từng mục.
   Future<Uint8List> sealRecord(String recordId, Map<String, dynamic> content, int keyEpoch) async {
     _ensureOpen();
     return RecordCodec.seal(
-      recordKey: await RecordCodec.deriveKey(_vaultKey),
+      recordKey: await _subKey(RecordCodec.keyInfo),
       vaultId: vaultId,
       recordId: recordId,
       keyEpoch: keyEpoch,
@@ -172,7 +205,7 @@ final class VaultSession {
   Future<Map<String, dynamic>> openRecord(String recordId, Uint8List blob, int keyEpoch) async {
     _ensureOpen();
     return RecordCodec.open(
-      recordKey: await RecordCodec.deriveKey(_vaultKey),
+      recordKey: await _subKey(RecordCodec.keyInfo),
       vaultId: vaultId,
       recordId: recordId,
       keyEpoch: keyEpoch,
@@ -180,10 +213,43 @@ final class VaultSession {
     );
   }
 
+  // ---- Lịch sử mở khóa (khóa riêng, không đụng dữ liệu kho) ----
+
+  /// Id của file lịch sử trên máy. Có `#` nên không trùng id sự kiện nào máy chủ nhận.
+  static const _localHistoryId = '#local';
+
+  Future<Uint8List> sealUnlockEvent(String id, Map<String, dynamic> content) async {
+    _ensureOpen();
+    return RecordCodec.seal(
+      recordKey: await _subKey(RecordCodec.unlockInfo),
+      info: RecordCodec.unlockInfo,
+      vaultId: vaultId,
+      recordId: id,
+      keyEpoch: 0,
+      content: content,
+      random: _random,
+    );
+  }
+
+  Future<Map<String, dynamic>> openUnlockEvent(String id, Uint8List blob) async {
+    _ensureOpen();
+    return RecordCodec.open(
+      recordKey: await _subKey(RecordCodec.unlockInfo),
+      info: RecordCodec.unlockInfo,
+      vaultId: vaultId,
+      recordId: id,
+      keyEpoch: 0,
+      blob: blob,
+    );
+  }
+
+  Future<Uint8List> sealLocalHistory(Map<String, dynamic> content) => sealUnlockEvent(_localHistoryId, content);
+
+  Future<Map<String, dynamic>> openLocalHistory(Uint8List blob) => openUnlockEvent(_localHistoryId, blob);
+
   /// Mã hóa [data] thành một file kho mà **không** đổi [payload] hay `revision` của phiên.
   Future<Uint8List> encryptSnapshot(Map<String, dynamic> data) async {
-    _ensureOpen();
-    return VaultFileCodec.encode(header: _header, vaultKey: _vaultKey, payload: data, random: _random);
+    return _withKey((key) => VaultFileCodec.encode(header: _header, vaultKey: key, payload: data, random: _random));
   }
 
   /// Nhận các khe khóa từ bản từ xa nếu chúng mới hơn (đã đổi mật khẩu/mã khôi phục ở máy khác).
@@ -204,18 +270,18 @@ final class VaultSession {
   Future<Uint8List> save() async {
     _ensureOpen();
     _header = _header.copyWith(revision: _header.revision + 1, updatedAt: DateTime.now().toUtc());
-    return VaultFileCodec.encode(header: _header, vaultKey: _vaultKey, payload: payload, random: _random);
+    return _withKey((key) => VaultFileCodec.encode(header: _header, vaultKey: key, payload: payload, random: _random));
   }
 
   /// Đổi passphrase: chỉ bọc lại vault key, không mã hóa lại dữ liệu.
   Future<void> changePassphrase(String newPassphrase, {Argon2Params params = Argon2Params.standard}) async {
     _ensureOpen();
-    final fresh = await _slots.createPassphrase(
-      vaultKey: _vaultKey,
-      vaultId: vaultId,
-      passphrase: newPassphrase,
-      params: params,
-    );
+    final fresh = await _withKey((key) => _slots.createPassphrase(
+          vaultKey: key,
+          vaultId: vaultId,
+          passphrase: newPassphrase,
+          params: params,
+        ));
     _header = _header.copyWith(
       slots: [
         for (final s in _header.slots)
@@ -230,7 +296,7 @@ final class VaultSession {
   Future<RecoveryKey> regenerateRecoveryKey() async {
     _ensureOpen();
     final rec = RecoveryKey.generate(_random);
-    final fresh = await _slots.createRecovery(vaultKey: _vaultKey, vaultId: vaultId, recoveryKey: rec);
+    final fresh = await _withKey((key) => _slots.createRecovery(vaultKey: key, vaultId: vaultId, recoveryKey: rec));
     _header = _header.copyWith(
       slots: [
         for (final s in _header.slots)
@@ -252,6 +318,7 @@ final class VaultSession {
     final rec = RecoveryKey.generate(_random);
     final recSlot = await _slots.createRecovery(vaultKey: fresh, vaultId: vaultId, recoveryKey: rec);
     _vaultKey.setAll(0, fresh);
+    _dropSubKeys();
     fresh.fillRange(0, fresh.length, 0);
     _header = _header.copyWith(slots: [passSlot, recSlot], extra: _bumped());
     return rec;
@@ -260,6 +327,7 @@ final class VaultSession {
   /// Ghi đè vault key và đánh dấu phiên đã đóng.
   void close() {
     _vaultKey.fillRange(0, _vaultKey.length, 0);
+    _dropSubKeys();
     _closed = true;
   }
 }

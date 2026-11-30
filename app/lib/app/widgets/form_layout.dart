@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../theme.dart';
 
 /// Chiều rộng tối đa của một form. Trên cửa sổ Windows rộng, ô nhập không được kéo dài hết màn hình.
 const formMaxWidth = 560.0;
@@ -7,7 +8,7 @@ const formMaxWidth = 560.0;
 /// (lề trên và dưới vẫn theo [narrow]).
 EdgeInsets formPadding(
   double screenWidth, [
-  EdgeInsets narrow = const EdgeInsets.all(16),
+  EdgeInsets narrow = const EdgeInsets.all(Gap.lg),
 ]) {
   if (screenWidth <= formMaxWidth + 32) return narrow;
   final side = (screenWidth - formMaxWidth) / 2;

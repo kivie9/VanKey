@@ -290,7 +290,7 @@ class StrengthMeter extends StatelessWidget {
                 ),
               ),
             ),
-            if (i < 3) const SizedBox(width: 4),
+            if (i < 3) const SizedBox(width: Gap.xs),
           ],
           const SizedBox(width: Gap.md),
           Text(

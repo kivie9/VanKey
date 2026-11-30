@@ -16,6 +16,7 @@ import 'item_editor_screen.dart';
 import 'qr_show_screen.dart';
 import '../group_actions.dart';
 import '../i18n.dart';
+import '../format.dart';
 
 class ItemDetailScreen extends StatefulWidget {
   const ItemDetailScreen({super.key, required this.controller, required this.itemId, this.inDialog = false});
@@ -193,7 +194,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               ListTile(
                 dense: true,
                 title: Text(_revealed.contains(Mask.historyRevealBase + n) ? item.pwHistory[n].value : Mask.dots),
-                subtitle: Text(item.pwHistory[n].changedAt.toLocal().toString().split('.').first),
+                subtitle: Text(formatDateTime(item.pwHistory[n].changedAt)),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   IconButton(
                     tooltip: tr('Hiện/ẩn'),

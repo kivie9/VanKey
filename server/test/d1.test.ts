@@ -54,11 +54,11 @@ test('D1: khóa đăng nhập sai lưu bền trong bảng attempts và hết h�
   await s.call('POST', '/auth/register', { body: { termsVersion: TERMS_VERSION, username: USER, authKey: key() } });
   for (let i = 0; i < 5; i++) await s.call('POST', '/auth/login', { body: { username: USER, authKey: key(9) } });
   assert.equal((await s.call('POST', '/auth/login', { body: { username: USER, authKey: key() } })).status, 429);
-  const row = await s.store.getAttempt(`login:${USER}`);
+  const row = ((await s.store.getAttempts([`login:${USER}`])).get(`login:${USER}`) ?? { count: 0, lockedUntil: 0 });
   assert.equal(row.count, 5);
   s.advance(31);
   assert.equal((await s.call('POST', '/auth/login', { body: { username: USER, authKey: key() } })).status, 200);
-  assert.equal((await s.store.getAttempt(`login:${USER}`)).count, 0);
+  assert.equal((((await s.store.getAttempts([`login:${USER}`])).get(`login:${USER}`) ?? { count: 0, lockedUntil: 0 })).count, 0);
 });
 
 test('D1: xóa người dùng kéo theo thiết bị và kho (ON DELETE CASCADE)', async () => {
@@ -77,7 +77,7 @@ test('D1: đếm lần sai nguyên tử khi gửi song song, mỗi yêu cầu nh
   const s = setup();
   const counts = await Promise.all(Array.from({ length: 12 }, () => s.store.bumpFailure('login:x', 1_700_000_000)));
   assert.deepEqual([...counts].sort((a, b) => a - b), Array.from({ length: 12 }, (_, i) => i + 1));
-  assert.equal((await s.store.getAttempt('login:x')).count, 12);
+  assert.equal((((await s.store.getAttempts(['login:x'])).get('login:x') ?? { count: 0, lockedUntil: 0 })).count, 12);
 });
 
 test('D1: tên không có thật đăng nhập sai không tạo dòng login:<tên>; chỉ tính theo IP', async () => {

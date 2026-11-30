@@ -43,8 +43,6 @@ const Map<String, String> enStrings = {
   'Chưa có mã 2FA nào': 'No 2FA codes yet',
   'Bấm dấu + để thêm mục đầu tiên': 'Tap + to add your first item',
   'Gom theo': 'Group by',
-  'Gom theo thẻ': 'Group by tag',
-  'Gom theo loại': 'Group by type',
   'Không gom': 'No grouping',
   'Mã 2FA': '2FA codes',
   'Mã 2FA {p0}, còn {p1} giây. Bấm để chép':
@@ -167,17 +165,7 @@ const Map<String, String> enStrings = {
   // ---- Cài đặt ----
   'Khóa ngay': 'Lock now',
   'Có xung đột': 'Conflicts',
-  'Chọn hoặc gõ, ví dụ Facebook': 'Pick or type, e.g. Facebook',
-  'Thêm dịch vụ "{p0}"': 'Add service "{p0}"',
-  '{p0} tài khoản': '{p0} accounts',
-  '"{p0}" có phải là {p1}?': 'Is "{p0}" a {p1} account?',
-  'Bấm "Đúng" sẽ điền địa chỉ {p0}, tên giữ nguyên.':
-      '"Yes" fills in the address {p0} and keeps the name.',
   'Không': 'No',
-  'Đúng': 'Yes',
-  'Gợi ý dịch vụ': 'Service suggestions',
-  'Không còn gợi ý nào': 'No more suggestions',
-  'Mục chưa có địa chỉ web mà tên giống một dịch vụ sẽ hiện ở đây.': 'Items without a web address whose name looks like a known service show up here.',
   'Tự khóa': 'Auto-lock',
   'Không tự khóa': 'Never auto-lock',
   'Máy chủ chưa đổi được mật khẩu: {p0}':
@@ -250,8 +238,6 @@ const Map<String, String> enStrings = {
   'Mục trùng lặp': 'Duplicates',
   'Thùng rác': 'Trash',
   'Tự xóa vĩnh viễn sau 30 ngày': 'Permanently deleted after 30 days',
-  'Bản thử nghiệm. Dữ liệu chỉ nằm trên máy này, chưa đồng bộ.':
-      'Test build. Data stays on this device and is not synced yet.',
   'Giấy phép mã nguồn mở': 'Open-source licenses',
   'Mã nguồn': 'Source code',
   'Kiểm tra bản mới': 'Check for updates',
@@ -292,7 +278,6 @@ const Map<String, String> enStrings = {
   'Nội dung cần nhập': 'Content to import',
   'Dán danh sách link otpauth:// hoặc CSV vào đây':
       'Paste an otpauth:// link list or CSV here',
-  'Hoặc dán nội dung/link vào đây': 'Or paste the content/link here',
   'Không đọc được file này (cần file văn bản: JSON, CSV hoặc danh sách link).': 'Could not read this file (it must be text: JSON, CSV or a list of links).',
   'Không tìm thấy mục nào để nhập.': 'No items found to import.',
   'File này được mã hóa bởi app nguồn. Xuất lại bản không mã hóa từ app đó.': 'This file is encrypted by the source app. Export an unencrypted copy from that app.',
@@ -369,7 +354,6 @@ const Map<String, String> enStrings = {
   'Đồng bộ giữa các thiết bị bằng bản đã mã hóa. Nơi lưu chỉ thấy dữ liệu không đọc được.': 'Sync between devices using an encrypted copy. The storage only sees unreadable data.',
   'Đồng bộ qua thư mục (OneDrive, Dropbox...)':
       'Sync through a folder (OneDrive, Dropbox...)',
-  'Đồng bộ qua thư mục chỉ dùng được trên máy tính. Google Drive và Cloudflare sắp có.': 'Folder sync works on computers only. Google Drive and Cloudflare are coming.',
   'Tắt đồng bộ (giữ nguyên dữ liệu trên máy)':
       'Turn off sync (keep data on this device)',
   '{p0} mục sửa ở cả hai máy': '{p0} items edited on both devices',
@@ -385,7 +369,6 @@ const Map<String, String> enStrings = {
   'Bản trên nơi đồng bộ dùng khóa khác (đã đổi mật khẩu hoặc xoay khóa ở máy khác). Khóa rồi mở lại bằng mật khẩu mới.': 'The synced copy uses a different key (the password was changed or the key rotated on another device). Lock, then unlock with the new password.',
   'Không đồng bộ được: {p0}': 'Could not sync: {p0}',
 
-  'Mọi thẻ': 'All tags',
 
   'Mã kế tiếp': 'Next code',
   'Trường tùy ý': 'Custom field',
@@ -393,7 +376,6 @@ const Map<String, String> enStrings = {
   'Tên trường': 'Field name',
   'Giá trị': 'Value',
   'Xóa trường': 'Remove field',
-  'Chuyển sang thẻ': 'Move to tag',
   'Thẻ mới': 'New tag',
 
   // ---- Cloudflare ----
@@ -429,13 +411,14 @@ const Map<String, String> enStrings = {
   'Không tải được danh sách thiết bị.': 'Could not load the device list.',
   '{p0} (máy này)': '{p0} (this device)',
   'Hoạt động lần cuối: {p0}': 'Last active: {p0}',
+  'Sửa lúc {p0}': 'Edited {p0}',
+  'Thư mục: {p0}': 'Folder: {p0}',
   'Gỡ thiết bị': 'Remove device',
   'Đồng bộ qua thư mục chỉ dùng được trên máy tính.':
       'Folder sync works on computers only.',
   'Đồng bộ qua máy chủ Cloudflare của bạn':
       'Sync through your own Cloudflare server',
 
-  'Máy tính không quét bằng camera. Chụp màn hình mã QR (hoặc lưu ảnh) rồi chọn ảnh đó.': 'Computers do not scan with a camera. Take a screenshot of the QR code (or save the image) and choose it.',
 
   'Quét mã này bằng app 2FA khác để thêm tài khoản.':
       'Scan this code with another 2FA app to add the account.',
@@ -455,9 +438,6 @@ const Map<String, String> enStrings = {
   '{p0} mục sẽ bị xóa vĩnh viễn, không thể hoàn tác.':
       '{p0} items will be deleted permanently and cannot be restored.',
   'Dọn sạch': 'Empty',
-  'Sắp xếp theo tên': 'Sort by name',
-  'Mới sửa trước': 'Recently edited first',
-  'Mới tạo trước': 'Recently created first',
   'Mở link': 'Open link',
   'Link không hợp lệ': 'Invalid link',
   'Không mở được link': 'Could not open the link',
@@ -542,8 +522,6 @@ const Map<String, String> enStrings = {
       'Extra information for this item (optional)',
 
   'Mã 2FA đang ẩn. Bấm để chép': '2FA code hidden. Tap to copy',
-  'Hiện mã 2FA': 'Show 2FA code',
-  'Ẩn mã 2FA': 'Hide 2FA code',
 
   'Hiện logo dịch vụ': 'Show service logos',
   'Facebook, Google, GitHub... hiện logo thay cho chữ cái đầu':
@@ -580,7 +558,6 @@ const Map<String, String> enStrings = {
   'Đổi': 'Change',
   'Đã đổi mật khẩu': 'Password changed',
   'Mật khẩu hiện tại không đúng': 'The current password is incorrect',
-  'Đã tắt mật khẩu': 'Password removed',
   'Xuất phạm vi nào?': 'Export what?',
   'Toàn bộ kho': 'The whole vault',
 
@@ -632,23 +609,20 @@ const Map<String, String> enStrings = {
   'Tự dựng máy chủ (self-host)': 'Host it yourself (self-host)',
   'Dùng máy chủ Cloudflare của riêng bạn. Bạn nhập địa chỉ máy chủ.':
       'Use your own Cloudflare server. You enter the server address.',
-  'Chỉ dùng trên máy này, không đồng bộ': 'Only on this device, no sync',
   'Quay lại': 'Back',
-  'Cần ít nhất {p0} ký tự': 'At least {p0} characters required',
   'Máy chủ của bạn': 'Your server',
   'Máy chủ VanKey': 'VanKey server',
   'Một mật khẩu dùng cho cả tài khoản và kho. Nếu quên, chỉ mã khôi phục mở lại được kho.': 'One password protects both the account and the vault. If you forget it, only the recovery key can reopen the vault.',
   'Đăng nhập để tải kho của bạn về máy này.':
       'Sign in to download your vault to this device.',
-  '3 đến 32 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang': '3 to 32 characters: lowercase letters, digits, dot, underscore or hyphen',
+  '{p0} đến {p1} ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang': '{p0} to {p1} characters: lowercase letters, digits, dot, underscore or hyphen',
   'Mã mời (nếu máy chủ yêu cầu)': 'Invite code (if the server requires one)',
   'Chủ máy chủ đặt mã này. Bỏ trống nếu không có.':
       'Set by the server owner. Leave empty if you have none.',
   'Mở kho bằng mật khẩu kho hoặc mã khôi phục':
       'Open the vault with the vault password or recovery key',
   'Chỉ trên máy này': 'Only on this device',
-  'Đặt mật khẩu cho kho của bạn. Dữ liệu được mã hóa trên máy, chúng tôi không thể lấy lại mật khẩu này. Có thể bật đồng bộ sau trong Cài đặt.': 'Set a password for your vault. Data is encrypted on this device and we cannot recover this password. You can turn on sync later in Settings.',
-  'Tên đăng nhập gồm 3 đến 32 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang.': 'A username has 3 to 32 characters: lowercase letters, digits, dot, underscore or hyphen.',
+  'Tên đăng nhập gồm {p0} đến {p1} ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang.': 'A username has {p0} to {p1} characters: lowercase letters, digits, dot, underscore or hyphen.',
   'Mật khẩu cần ít nhất {p0} ký tự':
       'The password needs at least {p0} characters',
   'Tên đăng nhập hoặc mật khẩu không đúng': 'Wrong username or password',
@@ -741,8 +715,13 @@ const Map<String, String> enStrings = {
   'Đăng nhập trên thiết bị': 'Signed in on a device',
   'Xác thực lại': 'Re-authentication',
   'Nhập sai: {p0}': 'Wrong entry: {p0}',
-  'Được mã hóa và đồng bộ cùng kho, giữ 50 dòng gần nhất cho mỗi thiết bị. Bản web không ghi. Người mở được kho hoặc can thiệp vào máy có thể làm sai lịch sử.': 'Encrypted and synced with the vault. The latest 50 entries per device are kept. The web app records nothing. Anyone who can open the vault or tamper with a device can alter this history.',
+  'Được mã hóa và lưu tách khỏi kho. Khi dùng máy chủ, lịch sử của mọi thiết bị được gom lại, giữ 500 dòng gần nhất. Mở trên bản web không được ghi. Người mở được kho hoặc can thiệp vào máy có thể làm sai lịch sử.': 'Encrypted and stored apart from the vault. With a server, the history of all devices is collected and the latest 500 entries are kept. Unlocking the web app is not recorded. Anyone who can open the vault or tamper with a device can alter this history.',
+  'Không tải được lịch sử từ máy chủ. Đang hiện phần lưu trên máy này.': 'Could not load the history from the server. Showing what is stored on this device.',
   'Chưa có lần mở khóa nào được ghi.': 'No unlocks recorded yet.',
   'Có {p0} lần nhập sai trước lần mở khóa này.': 'There were {p0} wrong entries before this unlock.',
   'Xem': 'View',
+  'Đổi màu': 'Change color',
+  'Màu của thẻ "{p0}"': 'Color of tag "{p0}"',
+  'Dùng màu mặc định': 'Use default color',
+  'Google Drive này vừa có kho (tạo ở máy khác). Quay lại và đăng nhập Google lại để mở kho đó.': 'This Google Drive now has a vault (created on another device). Go back and sign in to Google again to open it.',
 };

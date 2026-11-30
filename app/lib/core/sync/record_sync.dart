@@ -128,12 +128,16 @@ final class RecordSyncService {
     return merged.copyWith(groups: groups);
   }
 
-  Future<VaultData?> _decodeBase(VaultSession session, Uint8List? bytes) async {
-    if (bytes == null) return null;
+  static bool _hasRetiredKeys(Object? meta) => meta is Map && VaultData.retiredKeys.any(meta.containsKey);
+
+  /// `stale`: ảnh chụp còn khóa đã bỏ, tức dòng `meta` trên máy chủ cần được ghi lại cho sạch.
+  Future<(VaultData?, bool stale)> _decodeBase(VaultSession session, Uint8List? bytes) async {
+    if (bytes == null) return (null, false);
     try {
-      return VaultData.fromJson((await session.decryptRemote(bytes)).$2);
+      final payload = (await session.decryptRemote(bytes)).$2;
+      return (VaultData.fromJson(payload), _hasRetiredKeys(payload));
     } on VaultException {
-      return null; // gốc không dùng được: gộp không có gốc
+      return (null, false); // gốc không dùng được: gộp không có gốc
     }
   }
 
@@ -141,6 +145,7 @@ final class RecordSyncService {
     final original = local;
     final conflicts = <String, ItemConflict>{};
     var uploaded = false;
+    var cleanMeta = false;
 
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
       var info = await _withRetry(store.fetchVault);
@@ -159,7 +164,8 @@ final class RecordSyncService {
       final remoteHeader = VaultHeader.fromJson(info.header);
 
       // Bản gốc để gộp ba chiều, đọc TRƯỚC khi nhận khe khóa mới.
-      final base = await _decodeBase(session, state.baseBytes);
+      final (base, staleBase) = await _decodeBase(session, state.baseBytes);
+      cleanMeta = cleanMeta || staleBase;
 
       // `seq` lùi: kho trên máy chủ đã được tạo lại. Không còn bản gốc dùng được thì cũng tải lại từ đầu.
       final restart = info.seq < state.since || (state.since > 0 && base == null);
@@ -179,6 +185,7 @@ final class RecordSyncService {
           // Một dòng không giải mã được thì dừng cả lần đồng bộ, không bỏ qua.
           final content = await session.openRecord(r.id, r.blob, info.keyEpoch);
           VaultRecords.check(r.id, content);
+          if (r.id == VaultRecords.metaId && _hasRetiredKeys(content['meta'])) cleanMeta = true;
           view[r.id] = content;
           revs[r.id] = r.rev;
         }
@@ -211,7 +218,8 @@ final class RecordSyncService {
       for (final e in wanted.entries) {
         // So qua cùng một lớp kiểu để thứ tự khóa trong JSON không làm hai bản giống nhau thành khác.
         final current = view[e.key];
-        if (current != null && _sameContent(VaultRecords.split(VaultRecords.join({e.key: current}))[e.key], e.value)) continue;
+        final rewrite = cleanMeta && e.key == VaultRecords.metaId;
+        if (!rewrite && current != null && _sameContent(VaultRecords.split(VaultRecords.join({e.key: current}))[e.key], e.value)) continue;
         final blob = await session.sealRecord(e.key, e.value, info.keyEpoch);
         if (blob.length > maxRecordBytes) throw const InvalidInputException('một mục quá lớn so với giới hạn của máy chủ');
         pending.add(RecordChange(id: e.key, expectedRev: revs[e.key] ?? 0, blob: blob));
@@ -237,6 +245,7 @@ final class RecordSyncService {
             view[res.id] = wanted[res.id]!;
             revs[res.id] = res.rev;
             uploaded = true;
+            if (res.id == VaultRecords.metaId) cleanMeta = false;
           } else {
             lost = true;
           }

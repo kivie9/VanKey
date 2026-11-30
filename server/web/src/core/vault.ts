@@ -188,11 +188,16 @@ export async function unwrapWithPassphrase(v: VaultKeys, passphrase: string, kdf
 }
 
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** Số ký tự của recovery key (không tính khoảng trắng, gạch ngang). */
+export const RECOVERY_KEY_LENGTH = 24;
+
+/** Bỏ khoảng trắng và gạch ngang người dùng gõ kèm recovery key. */
+export const compactRecoveryKey = (input: string): string => input.replace(/[\s-]/g, '');
 
 /** Đọc recovery key người dùng nhập (bỏ khoảng trắng, gạch ngang; không phân biệt hoa thường) → 15 byte. */
 export function parseRecoveryKey(input: string): Uint8Array {
-  const s = input.toUpperCase().replace(/[\s-]/g, '');
-  if (s.length !== 24) throw new VaultError('invalid', 'Recovery key phải có 24 ký tự');
+  const s = compactRecoveryKey(input.toUpperCase());
+  if (s.length !== RECOVERY_KEY_LENGTH) throw new VaultError('invalid', `Recovery key phải có ${RECOVERY_KEY_LENGTH} ký tự`);
   let acc = 0;
   let bits = 0;
   const out: number[] = [];

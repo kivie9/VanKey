@@ -88,7 +88,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
     });
     final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
-    messenger.showSnackBar(SnackBar(content: Text(tr('Đã khôi phục {p0} mục', {'p0': done}))));
+    messenger.showMessage(tr('Đã khôi phục {p0} mục', {'p0': done}));
   }
 
   @override
@@ -122,7 +122,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
             FilledButton(
               onPressed: _busy || _secret.text.isEmpty ? null : _open,
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(Gap.md),
                 child: Text(_busy ? tr('Đang mở file…') : tr('Mở file')),
               ),
             ),
@@ -146,10 +146,10 @@ class _RestoreScreenState extends State<RestoreScreen> {
       bottomNavigationBar: preview == null
           ? null
           : FormBar(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(Gap.md),
               child: FilledButton(
                 onPressed: preview.changed == 0 ? null : _apply,
-                child: Padding(padding: const EdgeInsets.all(12), child: Text(tr('Khôi phục'))),
+                child: Padding(padding: const EdgeInsets.all(Gap.md), child: Text(tr('Khôi phục'))),
               ),
             ),
     );

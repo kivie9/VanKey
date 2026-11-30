@@ -3,6 +3,7 @@ import type { R2Like } from './backup.ts';
 import { D1Store } from './d1_store.ts';
 import type { D1Like } from './d1_store.ts';
 import { createHandler } from './handler.ts';
+import { ErrorCode } from './errors.ts';
 
 interface Env {
   DB: D1Like;
@@ -19,7 +20,7 @@ interface Env {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (!env.TOKEN_SECRET || env.TOKEN_SECRET.length < 32) {
-      return new Response(JSON.stringify({ error: 'misconfigured', message: 'TOKEN_SECRET chưa đặt hoặc quá ngắn (cần ≥ 32 ký tự)' }), {
+      return new Response(JSON.stringify({ error: ErrorCode.misconfigured, message: 'TOKEN_SECRET chưa đặt hoặc quá ngắn (cần ≥ 32 ký tự)' }), {
         status: 500,
         headers: { 'content-type': 'application/json' },
       });

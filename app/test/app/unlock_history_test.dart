@@ -18,7 +18,7 @@ Future<VaultController> _open(Directory dir) async {
   return c;
 }
 
-List<String> _log(VaultController c) => [for (final e in UnlockLog.read(c.data)) '${e.method}:${e.ok}'];
+List<String> _log(VaultController c) => [for (final e in c.unlockEvents) '${e.method}:${e.ok}'];
 
 void main() {
   late Directory dir;
@@ -29,7 +29,7 @@ void main() {
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('ghi lần mở và lần nhập sai trước đó; lần sai còn giữ sau khi tắt app; lịch sử nằm trong file kho', () async {
+  test('ghi lần mở và lần nhập sai trước đó; lần sai còn giữ sau khi tắt app; lịch sử nằm ở file riêng', () async {
     final a = await _open(dir);
     await a.createVault(_pass);
     final recovery = a.pendingRecovery!;
@@ -44,7 +44,9 @@ void main() {
     final b = await _open(dir); // tắt app khi vẫn đang khóa
     expect(await b.unlockWithPassphrase(_pass), isTrue);
     expect(_log(b), ['password:true', 'password:false', 'password:false']);
-    expect(UnlockLog.read(b.data).every((e) => e.deviceId == b.deviceId), isTrue);
+    expect(b.unlockEvents.every((e) => e.deviceId == b.deviceId), isTrue);
+    expect(b.data.extra, isEmpty, reason: 'lịch sử không nằm trong dữ liệu kho');
+    expect(File('${dir.path}${Platform.pathSeparator}unlock_history.bin').existsSync(), isTrue);
     expect(b.takeFailedBeforeUnlock(), 2);
     expect(b.takeFailedBeforeUnlock(), 0, reason: 'chỉ báo một lần');
     await b.lock();
@@ -74,11 +76,12 @@ void main() {
 
   testWidgets('màn lịch sử hiện cách mở, lần sai và đánh dấu máy này', (t) async {
     final c = VaultController()..debugUnlock();
-    c.mutate((d) => UnlockLog.add(d, [
-          UnlockEvent(at: DateTime.utc(2026, 1, 1), deviceId: c.deviceId, deviceName: 'Windows', method: UnlockMethod.password),
-          UnlockEvent(at: DateTime.utc(2026, 1, 2), deviceId: 'khac', deviceName: 'Android', method: UnlockMethod.biometric, ok: false),
-        ]));
+    c.debugUnlockEvents = [
+      UnlockEvent(id: '2', at: DateTime.utc(2026, 1, 2), deviceId: 'khac', deviceName: 'Android', method: UnlockMethod.biometric, ok: false),
+      UnlockEvent(id: '1', at: DateTime.utc(2026, 1, 1), deviceId: c.deviceId, deviceName: 'Windows', method: UnlockMethod.password),
+    ];
     await t.pumpWidget(MaterialApp(home: UnlockHistoryScreen(controller: c)));
+    await t.pumpAndSettle();
     expect(find.text('Mật khẩu'), findsOneWidget);
     expect(find.text('Nhập sai: Sinh trắc học'), findsOneWidget);
     expect(find.textContaining('Windows (máy này)'), findsOneWidget);

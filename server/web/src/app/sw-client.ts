@@ -1,6 +1,7 @@
 // Đăng ký service worker để app mở được khi không có mạng. Bản mới không thay ngay bản đang chạy: nó chờ tới khi
 // người dùng bấm "Cập nhật" hoặc đóng hết các tab, nên trang đang dùng không bị tải lại giữa chừng.
 // Đây không phải lớp bảo mật: sw.js tải từ máy chủ, bản độc hại có thể tự skipWaiting (threat-model.md, A14).
+import { Timing } from './config.ts';
 
 let waiting: ServiceWorker | null = null;
 const readyListeners = new Set<() => void>();
@@ -41,7 +42,7 @@ export function registerSw(): void {
         });
       });
       // Kiểm tra bản mới mỗi giờ khi trang còn mở.
-      setInterval(() => void reg.update().catch(() => {}), 60 * 60_000);
+      setInterval(() => void reg.update().catch(() => {}), Timing.updateCheck);
     })
     .catch(() => {
       // Không có service worker thì app vẫn chạy khi có mạng.

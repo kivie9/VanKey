@@ -37,6 +37,11 @@ Future<void> copyText(BuildContext context, String text, {String? what}) async {
   });
 }
 
+/// Thông báo một dòng. Mọi thông báo đơn giản đi qua đây để đổi kiểu hiển thị ở một chỗ.
+extension ShowMessage on ScaffoldMessengerState {
+  void showMessage(String text) => showSnackBar(SnackBar(content: Text(text)));
+}
+
 /// Hiện thanh thông báo có nút Hoàn tác rồi tự đóng sau [Timing.undoSnack].
 /// Flutter không tự đóng thanh có nút khi đang bật trình đọc màn hình (Narrator/NVDA/VoiceOver),
 /// nên thanh sẽ hiện mãi; vì vậy tự hẹn giờ đóng.

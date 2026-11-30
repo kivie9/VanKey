@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../i18n.dart';
 import '../theme.dart';
 import 'ui.dart';
+import '../constants.dart';
 
 /// Khung của các màn mở khóa, thiết lập lần đầu và đăng nhập máy chủ, cùng kiểu với trang đăng nhập bản web (`server/web/src/app/brand.tsx`).
 ///
@@ -105,7 +106,7 @@ class _Name extends StatelessWidget {
         ),
         const SizedBox(width: Gap.md),
         Flexible(
-          child: Text('VanKey', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Colors.white)),
+          child: Text(AppInfo.name, style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Colors.white)),
         ),
       ]);
 }

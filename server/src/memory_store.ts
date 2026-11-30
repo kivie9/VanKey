@@ -1,4 +1,4 @@
-import type { Attempt, Device, RecordChange, Store, Usage, User, VaultMeta, VaultRecord, WriteResult } from './store.ts';
+import type { Attempt, Device, RecordChange, Store, UnlockEvent, Usage, User, VaultMeta, VaultRecord, WriteResult } from './store.ts';
 
 /** Lưu trong bộ nhớ: cho test và chạy thử cục bộ. Mọi thay đổi chạy đồng bộ nên tự nhiên là nguyên tử. */
 export class MemoryStore implements Store {
@@ -8,6 +8,8 @@ export class MemoryStore implements Store {
   /** userId -> (recordId -> dòng). */
   records = new Map<string, Map<string, VaultRecord>>();
   attempts = new Map<string, Attempt & { updatedAt: number }>();
+  /** userId -> sự kiện, cũ nhất trước (thứ tự nhận). */
+  unlocks = new Map<string, UnlockEvent[]>();
 
   async userByUsername(username: string): Promise<User | null> {
     for (const u of this.users.values()) if (u.username === username) return u;
@@ -36,6 +38,7 @@ export class MemoryStore implements Store {
   async deleteUser(userId: string): Promise<void> {
     this.vaults.delete(userId);
     this.records.delete(userId);
+    this.unlocks.delete(userId);
     for (const [id, d] of this.devices) if (d.userId === userId) this.devices.delete(id);
     this.users.delete(userId);
   }
@@ -47,6 +50,16 @@ export class MemoryStore implements Store {
   async deviceById(id: string): Promise<Device | null> {
     const d = this.devices.get(id);
     return d ? { ...d } : null;
+  }
+
+  async deviceWithUser(deviceId: string): Promise<{ device: Device; user: User } | null> {
+    const device = await this.deviceById(deviceId);
+    const user = device && this.users.get(device.userId);
+    return device && user ? { device, user } : null;
+  }
+
+  async purgeDeadDevices(userId: string, now: number): Promise<void> {
+    for (const [id, d] of this.devices) if (d.userId === userId && (d.revoked || d.expiresAt <= now)) this.devices.delete(id);
   }
 
   async deviceByRefreshHash(hash: string): Promise<Device | null> {
@@ -126,9 +139,23 @@ export class MemoryStore implements Store {
     });
   }
 
-  async getAttempt(key: string): Promise<Attempt> {
-    const a = this.attempts.get(key);
-    return a ? { count: a.count, lockedUntil: a.lockedUntil } : { count: 0, lockedUntil: 0 };
+  async addUnlockEvents(userId: string, events: { id: string; blob: Uint8Array }[], now: number, keep: number): Promise<void> {
+    const list = this.unlocks.get(userId) ?? [];
+    for (const e of events) if (!list.some((x) => x.id === e.id)) list.push({ id: e.id, createdAt: now, blob: new Uint8Array(e.blob) });
+    this.unlocks.set(userId, list.slice(-keep));
+  }
+
+  async unlockEvents(userId: string, limit: number): Promise<UnlockEvent[]> {
+    return (this.unlocks.get(userId) ?? []).slice(-limit).reverse();
+  }
+
+  async getAttempts(keys: string[]): Promise<Map<string, Attempt>> {
+    const out = new Map<string, Attempt>();
+    for (const k of keys) {
+      const a = this.attempts.get(k);
+      if (a) out.set(k, { count: a.count, lockedUntil: a.lockedUntil });
+    }
+    return out;
   }
 
   async bumpFailure(key: string, now: number): Promise<number> {
@@ -144,8 +171,8 @@ export class MemoryStore implements Store {
     if (a) a.lockedUntil = until;
   }
 
-  async clearAttempt(key: string): Promise<void> {
-    this.attempts.delete(key);
+  async clearAttempts(keys: string[]): Promise<void> {
+    for (const k of keys) this.attempts.delete(k);
   }
 
   async purgeAttempts(before: number): Promise<void> {

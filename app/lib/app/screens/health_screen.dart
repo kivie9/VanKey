@@ -126,7 +126,7 @@ class _HealthScreenState extends State<HealthScreen> {
               for (final g in r.reused) section(tr('Dùng chung một mật khẩu'), g.items),
               section(tr('Chưa bật 2FA'), r.noTotp),
               Padding(
-                padding: EdgeInsets.all(16),
+                padding: EdgeInsets.all(Gap.lg),
                 child: Text(tr('Điểm là công thức tự đặt của VanKey, chỉ mang tính tham khảo.'), style: TextStyle(fontSize: 12)),
               ),
             ]),

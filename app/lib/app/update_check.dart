@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'constants.dart';
 
 /// Phiên bản của bản build này. CI truyền vào bằng `--dart-define=APP_VERSION=1.2.3` (lấy từ tag);
 /// build trên máy không truyền thì là `dev` và không kiểm tra bản mới.
@@ -35,13 +36,13 @@ bool isNewerVersion(String latest, String current) {
 /// Hỏi GitHub bản phát hành mới nhất. Chỉ gửi một yêu cầu GET tới api.github.com, không kèm gì về kho.
 /// Chỉ chạy khi người dùng bấm "Kiểm tra bản mới".
 Future<ReleaseInfo> fetchLatestRelease({HttpClient? client}) async {
-  final c = client ?? (HttpClient()..connectionTimeout = const Duration(seconds: 10));
+  final c = client ?? (HttpClient()..connectionTimeout = Timing.webConnect);
   try {
     final req = await c.getUrl(Uri.https('api.github.com', '/repos/$releasesRepo/releases/latest'));
     req.headers
       ..set(HttpHeaders.acceptHeader, 'application/vnd.github+json')
-      ..set(HttpHeaders.userAgentHeader, 'VanKey');
-    final res = await req.close().timeout(const Duration(seconds: 15));
+      ..set(HttpHeaders.userAgentHeader, AppInfo.name);
+    final res = await req.close().timeout(Timing.webResponse);
     final body = await res.transform(utf8.decoder).join();
     if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
     final j = jsonDecode(body) as Map<String, dynamic>;

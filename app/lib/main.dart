@@ -8,6 +8,7 @@ import 'app/screens/unlock_screen.dart';
 import 'app/i18n.dart';
 import 'app/theme.dart';
 import 'app/vault_controller.dart';
+import 'app/constants.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -102,13 +103,13 @@ class _VanKeyAppState extends State<VanKeyApp> with WidgetsBindingObserver {
           return MaterialApp(
           key: ValueKey(Lang.current), // đổi ngôn ngữ thì dựng lại toàn bộ để mọi chữ cập nhật
           navigatorKey: _nav,
-          title: 'VanKey',
+          title: AppInfo.name,
           debugShowCheckedModeBanner: false,
           theme: AppTheme.build(Brightness.light, _controller.accent),
           darkTheme: AppTheme.build(Brightness.dark, _controller.accent),
           themeMode: switch (_controller.themeMode) {
-            'light' => ThemeMode.light,
-            'dark' => ThemeMode.dark,
+            ThemeCode.light => ThemeMode.light,
+            ThemeCode.dark => ThemeMode.dark,
             _ => ThemeMode.system,
           },
           home: switch (_controller.phase) {

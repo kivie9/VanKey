@@ -9,6 +9,8 @@ import '../vault_controller.dart';
 import '../widgets/auth_shell.dart';
 import '../widgets/ui.dart';
 import '../widgets/form_layout.dart';
+import '../format.dart';
+import '../widgets/common.dart';
 
 /// Đăng nhập / đăng ký tài khoản máy chủ Cloudflare cho kho đang có trên máy (bật đồng bộ từ Cài đặt).
 /// [join] = mở kho bằng mật khẩu kho hoặc mã khôi phục riêng, dùng khi mật khẩu tài khoản không mở được kho.
@@ -114,7 +116,7 @@ class _CloudflareLoginScreenState extends State<CloudflareLoginScreen> {
     TextInputType? type,
     String? helper,
   }) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: Gap.md),
     child: TextField(
       controller: c,
       obscureText: secret,
@@ -181,7 +183,7 @@ class _CloudflareLoginScreenState extends State<CloudflareLoginScreen> {
       ),
       if (_register && !widget.join)
         Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.only(bottom: Gap.md),
           child: NewPasswordHint(_password.text),
         ),
       if (widget.join) ...[
@@ -304,9 +306,7 @@ class _CloudflareDevicesScreenState extends State<CloudflareDevicesScreen> {
       }
     } on Object catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('Không gỡ được: {p0}', {'p0': e}))),
-        );
+        ScaffoldMessenger.of(context).showMessage(tr('Không gỡ được: {p0}', {'p0': e}));
       }
     }
   }
@@ -323,7 +323,7 @@ class _CloudflareDevicesScreenState extends State<CloudflareDevicesScreen> {
         if (snap.hasError) {
           return Center(
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(Gap.xl),
               child: Text(tr('Không tải được danh sách thiết bị.')),
             ),
           );
@@ -345,7 +345,7 @@ class _CloudflareDevicesScreenState extends State<CloudflareDevicesScreen> {
                 ),
                 subtitle: Text(
                   tr('Hoạt động lần cuối: {p0}', {
-                    'p0': d.lastSeen.toLocal().toString().split('.').first,
+                    'p0': formatDateTime(d.lastSeen),
                   }),
                 ),
                 trailing: d.current

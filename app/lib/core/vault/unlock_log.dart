@@ -1,62 +1,6 @@
-import 'models.dart';
-
-/// Lịch sử mở khóa, nằm **trong dữ liệu kho** (`VaultData.extra`, khóa [key]) nên được mã hóa và đồng bộ như mọi
-/// thứ khác trong kho (đồng bộ theo từng mục: bản ghi `meta`). Bản app cũ và bản web giữ nguyên hoặc bỏ qua trường
-/// lạ này nên không bị ảnh hưởng.
-///
-/// Gộp là **hợp** của hai danh sách: không có xung đột, thứ tự gộp không đổi kết quả, và mục bị một bản cũ ghi đè
-/// mất trên nơi đồng bộ sẽ được máy còn giữ nó gửi lại.
-abstract final class UnlockLog {
-  static const key = 'unlockLog';
-
-  /// Số dòng giữ lại cho mỗi thiết bị, và số thiết bị tối đa (bỏ thiết bị lâu không dùng nhất).
-  static const maxPerDevice = 50;
-  static const maxDevices = 20;
-
-  /// Các dòng, mới nhất trước.
-  static List<UnlockEvent> read(VaultData d) =>
-      [for (final e in _entries(d.extra[key]).reversed) UnlockEvent._(e)];
-
-  static VaultData add(VaultData d, Iterable<UnlockEvent> events) {
-    if (events.isEmpty) return d;
-    return d.copyWith(extra: {...d.extra, key: merge(d.extra[key], [for (final e in events) e._json])});
-  }
-
-  /// Hợp hai danh sách thô: bỏ trùng, xếp từ cũ đến mới, cắt theo [maxPerDevice] và [maxDevices].
-  static List<Map<String, dynamic>> merge(Object? a, Object? b) {
-    final seen = <String, Map<String, dynamic>>{};
-    for (final e in [..._entries(a), ..._entries(b)]) {
-      seen[_id(e)] = e;
-    }
-    final newestFirst = seen.values.toList()..sort((x, y) => _compare(y, x));
-    final perDevice = <String, int>{};
-    final kept = <Map<String, dynamic>>[];
-    for (final e in newestFirst) {
-      final device = e['device'] as String;
-      if (!perDevice.containsKey(device) && perDevice.length >= maxDevices) continue;
-      final n = perDevice[device] ?? 0;
-      if (n >= maxPerDevice) continue;
-      perDevice[device] = n + 1;
-      kept.add(e);
-    }
-    return kept.reversed.toList();
-  }
-
-  /// Chỉ lấy dòng đọc được (có thời điểm và thiết bị).
-  static List<Map<String, dynamic>> _entries(Object? raw) => [
-        if (raw is List)
-          for (final e in raw)
-            if (e is Map<String, dynamic> && e['at'] is String && e['device'] is String) e,
-      ];
-
-  static String _id(Map<String, dynamic> e) => '${e['at']}|${e['device']}|${e['method']}|${e['ok']}';
-
-  // `at` luôn là ISO 8601 UTC đủ micro giây do [UnlockEvent] ghi, nên so chuỗi là so thời gian.
-  static int _compare(Map<String, dynamic> a, Map<String, dynamic> b) {
-    final t = (a['at'] as String).compareTo(b['at'] as String);
-    return t != 0 ? t : _id(a).compareTo(_id(b));
-  }
-}
+/// Lịch sử mở khóa. **Không nằm trong dữ liệu kho**: máy giữ trong một file riêng, máy chủ giữ ở bảng riêng
+/// (`docs/technical/sync.md`). Cả hai đều mã hóa bằng khóa dẫn xuất từ vault key.
+library;
 
 /// Cách mở (hoặc thử mở) kho.
 abstract final class UnlockMethod {
@@ -76,24 +20,93 @@ abstract final class UnlockMethod {
 
 /// Một lần mở khóa, thành công hoặc nhập sai.
 final class UnlockEvent {
-  UnlockEvent({required DateTime at, required String deviceId, required String deviceName, required String method, bool ok = true})
-      : _json = {'at': _stamp(at), 'device': deviceId, 'name': deviceName, 'method': method, 'ok': ok};
+  UnlockEvent({
+    required this.id,
+    required DateTime at,
+    required this.deviceId,
+    required this.deviceName,
+    required this.method,
+    this.ok = true,
+  }) : at = at.toUtc();
 
-  UnlockEvent._(this._json);
+  /// Id ngẫu nhiên, do máy ghi sự kiện sinh ra: gửi lại hay tải về nhiều lần không tạo dòng trùng.
+  final String id;
+  final DateTime at;
+  final String deviceId;
+  final String deviceName;
+  final String method;
+  final bool ok;
 
-  final Map<String, dynamic> _json;
+  /// Nội dung được mã hóa. [id] nằm ngoài (gắn vào bản mã qua AAD).
+  Map<String, dynamic> toJson() => {
+        'at': at.toIso8601String(),
+        'device': deviceId,
+        'name': deviceName,
+        'method': method,
+        'ok': ok,
+      };
 
-  /// Luôn ghi đủ 6 chữ số phần lẻ để so chuỗi đúng thứ tự thời gian.
-  static String _stamp(DateTime t) {
-    final u = t.toUtc();
-    final s = DateTime.utc(u.year, u.month, u.day, u.hour, u.minute, u.second).toIso8601String();
-    final micros = (u.millisecond * 1000 + u.microsecond).toString().padLeft(6, '0');
-    return '${s.substring(0, 19)}.${micros}Z';
+  /// `null` nếu thiếu thời điểm hoặc thiết bị.
+  static UnlockEvent? fromJson(String id, Object? j) {
+    if (j is! Map<String, dynamic>) return null;
+    final at = j['at'] is String ? DateTime.tryParse(j['at'] as String) : null;
+    final device = j['device'];
+    if (at == null || device is! String) return null;
+    return UnlockEvent(
+      id: id,
+      at: at,
+      deviceId: device,
+      deviceName: j['name'] is String ? j['name'] as String : '',
+      method: j['method'] is String ? j['method'] as String : '',
+      ok: j['ok'] != false,
+    );
+  }
+}
+
+/// Các sự kiện máy này đang giữ, kèm id những sự kiện chưa gửi được lên máy chủ. Bất biến.
+final class UnlockHistory {
+  const UnlockHistory([this.events = const [], this.unsent = const {}]);
+
+  /// Số dòng giữ lại. Khớp `MAX_UNLOCK_EVENTS` trong `server/src/handler.ts`.
+  static const maxEvents = 500;
+
+  /// Mới nhất trước.
+  final List<UnlockEvent> events;
+  final Set<String> unsent;
+
+  static UnlockHistory _of(Iterable<UnlockEvent> events, Set<String> unsent) {
+    final byId = {for (final e in events) e.id: e};
+    final sorted = byId.values.toList()
+      ..sort((a, b) {
+        final t = b.at.compareTo(a.at);
+        return t != 0 ? t : b.id.compareTo(a.id);
+      });
+    final kept = sorted.length > maxEvents ? sorted.sublist(0, maxEvents) : sorted;
+    final ids = {for (final e in kept) e.id};
+    return UnlockHistory(List.unmodifiable(kept), Set.unmodifiable(unsent.where(ids.contains)));
   }
 
-  DateTime get at => DateTime.tryParse(_json['at'] as String)?.toUtc() ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
-  String get deviceId => _json['device'] as String;
-  String get deviceName => _json['name'] is String ? _json['name'] as String : '';
-  String get method => _json['method'] is String ? _json['method'] as String : '';
-  bool get ok => _json['ok'] != false;
+  /// Thêm sự kiện mới của máy này: còn phải gửi.
+  UnlockHistory record(Iterable<UnlockEvent> added) =>
+      _of([...events, ...added], {...unsent, for (final e in added) e.id});
+
+  /// Gộp sự kiện tải từ máy chủ.
+  UnlockHistory addRemote(Iterable<UnlockEvent> remote) => _of([...events, ...remote], unsent);
+
+  UnlockHistory markSent(Iterable<String> ids) => _of(events, unsent.difference(ids.toSet()));
+
+  Map<String, dynamic> toJson() => {
+        'events': [
+          for (final e in events) {'id': e.id, ...e.toJson()},
+        ],
+        'unsent': unsent.toList(),
+      };
+
+  factory UnlockHistory.fromJson(Map<String, dynamic> j) => _of(
+        [
+          for (final e in (j['events'] as List?) ?? const [])
+            if (e is Map<String, dynamic> && e['id'] is String) ?UnlockEvent.fromJson(e['id'] as String, e),
+        ],
+        {for (final id in (j['unsent'] as List?) ?? const []) if (id is String) id},
+      );
 }

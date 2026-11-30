@@ -65,6 +65,13 @@ class _BenchPageState extends State<BenchPage> {
   bool _running = false;
   int _ticks = 0; // chứng minh giao diện không đứng hình khi đang đo
 
+  @override
+  void initState() {
+    super.initState();
+    // `--dart-define=BENCH_AUTORUN=true`: đo ngay khi mở, khỏi bấm nút (đo qua `flutter run` từ máy tính).
+    if (const bool.fromEnvironment('BENCH_AUTORUN')) WidgetsBinding.instance.addPostFrameCallback((_) => _run());
+  }
+
   Future<void> _run() async {
     debugPrint('BENCH button pressed');
     setState(() {

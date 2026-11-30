@@ -1,4 +1,5 @@
-import type { Attempt, Device, RecordChange, Store, Usage, User, VaultMeta, VaultRecord, WriteResult } from './store.ts';
+import type { Attempt, Device, RecordChange, Store, UnlockEvent, Usage, User, VaultMeta, VaultRecord, WriteResult } from './store.ts';
+import { LEGACY_KDF_ITERATIONS } from './util.ts';
 
 // Phần tối thiểu của D1 mà ta dùng (tránh phụ thuộc gói kiểu của Cloudflare).
 interface D1Result<T> {
@@ -33,7 +34,7 @@ function toUser(r: Row): User {
     username: r.username as string,
     salt: bytes(r.salt) ?? new Uint8Array(0),
     pwHash: bytes(r.pw_hash) ?? new Uint8Array(0),
-    kdfIter: Number(r.kdf_iter ?? 100000),
+    kdfIter: Number(r.kdf_iter ?? LEGACY_KDF_ITERATIONS),
     createdAt: r.created_at as number,
     termsVersion: (r.terms_version as string | null) ?? '',
     termsAt: Number(r.terms_at ?? 0),
@@ -92,10 +93,10 @@ export class D1Store implements Store {
 
   async deleteUser(userId: string): Promise<void> {
     // Xóa từng bảng (không dựa vào ON DELETE CASCADE, vì khóa ngoại có thể không được bật).
-    await this.db.prepare('DELETE FROM vault_records WHERE user_id = ?').bind(userId).run();
-    await this.db.prepare('DELETE FROM vault_meta WHERE user_id = ?').bind(userId).run();
-    await this.db.prepare('DELETE FROM devices WHERE user_id = ?').bind(userId).run();
-    await this.db.prepare('DELETE FROM users WHERE id = ?').bind(userId).run();
+    await this.db.batch([
+      ...['unlock_events', 'vault_records', 'vault_meta', 'devices'].map((t) => this.db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(userId)),
+      this.db.prepare('DELETE FROM users WHERE id = ?').bind(userId),
+    ]);
   }
 
   async createDevice(d: Device): Promise<void> {
@@ -108,6 +109,21 @@ export class D1Store implements Store {
   async deviceById(id: string): Promise<Device | null> {
     const r = await this.db.prepare('SELECT * FROM devices WHERE id = ?').bind(id).first<Row>();
     return r ? toDevice(r) : null;
+  }
+
+  async deviceWithUser(deviceId: string): Promise<{ device: Device; user: User } | null> {
+    const r = await this.db
+      .prepare(
+        'SELECT d.*, u.username, u.salt, u.pw_hash, u.kdf_iter, u.created_at AS user_created_at, u.terms_version, u.terms_at ' +
+          'FROM devices d JOIN users u ON u.id = d.user_id WHERE d.id = ?',
+      )
+      .bind(deviceId)
+      .first<Row>();
+    return r ? { device: toDevice(r), user: toUser({ ...r, id: r.user_id, created_at: r.user_created_at }) } : null;
+  }
+
+  async purgeDeadDevices(userId: string, now: number): Promise<void> {
+    await this.db.prepare('DELETE FROM devices WHERE user_id = ? AND (revoked = 1 OR expires_at <= ?)').bind(userId, now).run();
   }
 
   async deviceByRefreshHash(hash: string): Promise<Device | null> {
@@ -226,9 +242,32 @@ export class D1Store implements Store {
     return results;
   }
 
-  async getAttempt(key: string): Promise<Attempt> {
-    const r = await this.db.prepare('SELECT count, locked_until FROM attempts WHERE key = ?').bind(key).first<Row>();
-    return r ? { count: r.count as number, lockedUntil: r.locked_until as number } : { count: 0, lockedUntil: 0 };
+  async addUnlockEvents(userId: string, events: { id: string; blob: Uint8Array }[], now: number, keep: number): Promise<void> {
+    await this.db.batch([
+      ...events.map((e) =>
+        this.db.prepare('INSERT OR IGNORE INTO unlock_events (user_id, event_id, created_at, blob) VALUES (?, ?, ?, ?)').bind(userId, e.id, now, e.blob),
+      ),
+      // Dòng thứ `keep + 1` tính từ mới nhất và mọi dòng cũ hơn nó bị xóa. Chưa đủ số thì câu con rỗng, không xóa gì.
+      this.db
+        .prepare('DELETE FROM unlock_events WHERE user_id = ? AND seq <= (SELECT seq FROM unlock_events WHERE user_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)')
+        .bind(userId, userId, keep),
+    ]);
+  }
+
+  async unlockEvents(userId: string, limit: number): Promise<UnlockEvent[]> {
+    const r = await this.db
+      .prepare('SELECT event_id, created_at, blob FROM unlock_events WHERE user_id = ? ORDER BY seq DESC LIMIT ?')
+      .bind(userId, limit)
+      .all<Row>();
+    return (r.results ?? []).map((x) => ({ id: x.event_id as string, createdAt: Number(x.created_at), blob: bytes(x.blob) ?? new Uint8Array(0) }));
+  }
+
+  async getAttempts(keys: string[]): Promise<Map<string, Attempt>> {
+    const r = await this.db
+      .prepare(`SELECT key, count, locked_until FROM attempts WHERE key IN (${keys.map(() => '?').join(',')})`)
+      .bind(...keys)
+      .all<Row>();
+    return new Map((r.results ?? []).map((x) => [x.key as string, { count: x.count as number, lockedUntil: x.locked_until as number }]));
   }
 
   async bumpFailure(key: string, now: number): Promise<number> {
@@ -247,8 +286,9 @@ export class D1Store implements Store {
     await this.db.prepare('UPDATE attempts SET locked_until = ? WHERE key = ?').bind(until, key).run();
   }
 
-  async clearAttempt(key: string): Promise<void> {
-    await this.db.prepare('DELETE FROM attempts WHERE key = ?').bind(key).run();
+  async clearAttempts(keys: string[]): Promise<void> {
+    if (keys.length === 0) return;
+    await this.db.prepare(`DELETE FROM attempts WHERE key IN (${keys.map(() => '?').join(',')})`).bind(...keys).run();
   }
 
   async purgeAttempts(before: number): Promise<void> {

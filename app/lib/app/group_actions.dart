@@ -379,7 +379,7 @@ Future<void> _pickTagColor(
                         child: current == col.toARGB32()
                             ? const Icon(
                                 Icons.check_rounded,
-                                color: Color(0xFFFFFFFF),
+                                color: Colors.white,
                               )
                             : null,
                       ),

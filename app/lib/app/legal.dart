@@ -1,5 +1,6 @@
 import 'package:url_launcher/url_launcher.dart';
 
+import 'constants.dart';
 import 'i18n.dart';
 
 /// Các trang pháp lý công khai (Điều khoản, Quyền riêng tư, Xóa tài khoản, Bảo mật).
@@ -10,26 +11,28 @@ import 'i18n.dart';
 abstract final class Legal {
   static const siteUrl = String.fromEnvironment('SITE_URL', defaultValue: 'https://vankey.onigix.com');
 
-  /// Đường dẫn trang theo ngôn ngữ đang dùng. Khớp với site/src/pages.
-  static const _paths = {
-    'terms': ['/dieu-khoan/', '/en/terms/'],
-    'privacy': ['/quyen-rieng-tu/', '/en/privacy/'],
-    'delete': ['/xoa-tai-khoan/', '/en/delete-account/'],
-    'security': ['/bao-mat/', '/en/security/'],
-  };
-
-  /// Link tới trang [key] (terms, privacy, delete, security), hoặc null nếu chưa đặt SITE_URL.
-  static Uri? page(String key) {
+  /// Link tới [page] theo ngôn ngữ đang dùng, hoặc null nếu chưa đặt SITE_URL.
+  static Uri? uri(LegalPage page) {
     if (siteUrl.isEmpty) return null;
-    final pair = _paths[key];
-    if (pair == null) return null;
-    final path = Lang.current == 'en' ? pair[1] : pair[0];
+    final path = Lang.current == LangCode.en ? page.enPath : page.viPath;
     return Uri.parse(siteUrl.replaceAll(RegExp(r'/+$'), '') + path);
   }
 
-  static Future<void> open(String key) async {
-    final uri = page(key);
-    if (uri == null) return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  static Future<void> open(LegalPage page) async {
+    final link = uri(page);
+    if (link == null) return;
+    await launchUrl(link, mode: LaunchMode.externalApplication);
   }
+}
+
+/// Các trang pháp lý. Đường dẫn khớp với site/src/pages.
+enum LegalPage {
+  terms('/dieu-khoan/', '/en/terms/'),
+  privacy('/quyen-rieng-tu/', '/en/privacy/'),
+  delete('/xoa-tai-khoan/', '/en/delete-account/'),
+  security('/bao-mat/', '/en/security/');
+
+  const LegalPage(this.viPath, this.enPath);
+  final String viPath;
+  final String enPath;
 }

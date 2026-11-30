@@ -21,7 +21,7 @@ class ServerScreen extends StatefulWidget {
 
 class _ServerScreenState extends State<ServerScreen> {
   late bool _selfHost = widget.controller.isSelfHost;
-  late final _url = TextEditingController(text: widget.controller.customServerUrl ?? 'https://');
+  late final _url = TextEditingController(text: widget.controller.customServerUrl ?? ServerPolicy.urlPrefill);
   late final _code = TextEditingController(text: widget.controller.serverInviteCode);
   late final List<_HeaderRow> _headers = [
     for (final e in widget.controller.serverHeaders.entries) _HeaderRow(e.key, e.value),
@@ -62,7 +62,7 @@ class _ServerScreenState extends State<ServerScreen> {
   /// Đã gõ gì đó ngoài "https://" mà địa chỉ vẫn không dùng được.
   String? get _urlError {
     final t = _url.text.trim();
-    if (t.isEmpty || t == 'https://' || VaultController.isAllowedServerUrl(t)) return null;
+    if (t.isEmpty || t == ServerPolicy.urlPrefill || VaultController.isAllowedServerUrl(t)) return null;
     return tr('Địa chỉ máy chủ phải bắt đầu bằng https://');
   }
 

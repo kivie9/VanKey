@@ -192,7 +192,7 @@ test('khóa theo tài khoản tối đa 60 giây, không giữ người dùng b�
   await register(s);
   for (let i = 0; i < 60; i++) {
     await s.call('POST', '/auth/login', { body: { username: USER, authKey: authKey(9) }, headers: { 'cf-connecting-ip': `198.51.100.${i + 1}` } });
-    const a = await s.store.getAttempt(`login:${USER}`);
+    const a = ((await s.store.getAttempts([`login:${USER}`])).get(`login:${USER}`) ?? { count: 0, lockedUntil: 0 });
     if (a.lockedUntil > 0) assert.ok(a.lockedUntil - s.clock.now() <= 60, `lần ${i}: khóa ${a.lockedUntil - s.clock.now()} giây`);
     s.clock.advance(61); // kẻ tấn công thử lại sau khi khóa hết
   }

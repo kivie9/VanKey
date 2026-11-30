@@ -1,4 +1,6 @@
 // Gọi API của chính Worker này (cùng origin, nên không cần CORS). Khớp `server/src/handler.ts`.
+import { Timing } from './config.ts';
+import { ErrorCode } from '../../../src/errors.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -23,12 +25,10 @@ export interface Session {
   username: string;
 }
 
-const TIMEOUT_MS = 20_000;
-
 async function call(path: string, init: RequestInit): Promise<Response> {
   // AbortController + setTimeout thay cho AbortSignal.timeout (Safari dưới 16 không có).
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), Timing.apiTimeout);
   try {
     return await fetch(path, { ...init, cache: 'no-store', credentials: 'omit', signal: ctrl.signal });
   } catch (e) {
@@ -85,7 +85,7 @@ export async function getVaultInfo(accessToken: string): Promise<VaultInfo | nul
   const res = await get('/v2/vault', accessToken);
   if (res.ok) return (await res.json()) as VaultInfo;
   const error = await toError(res);
-  if (res.status === 404 && error.code === 'no_vault') return null;
+  if (res.status === 404 && error.code === ErrorCode.noVault) return null;
   throw error;
 }
 
@@ -108,6 +108,13 @@ export async function getDevices(accessToken: string): Promise<DeviceInfo[]> {
   const res = await get('/devices', accessToken);
   if (!res.ok) throw await toError(res);
   return ((await res.json()) as { devices: DeviceInfo[] }).devices;
+}
+
+/** Lịch sử mở khóa, còn mã hóa. */
+export async function getUnlockEvents(accessToken: string): Promise<{ id: string; blob: string }[]> {
+  const res = await get('/v2/unlock-events', accessToken);
+  if (!res.ok) throw await toError(res);
+  return ((await res.json()) as { events: { id: string; blob: string }[] }).events;
 }
 
 /** Tên thiết bị hiện trong danh sách thiết bị của tài khoản. */

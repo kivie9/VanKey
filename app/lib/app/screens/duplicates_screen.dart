@@ -6,6 +6,7 @@ import '../widgets/common.dart';
 import '../widgets/reauth.dart';
 import '../widgets/form_layout.dart';
 import '../i18n.dart';
+import '../theme.dart';
 
 class DuplicatesScreen extends StatelessWidget {
   const DuplicatesScreen({super.key, required this.controller});
@@ -28,9 +29,7 @@ class DuplicatesScreen extends StatelessWidget {
       }
       return r;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(tr('Đã gộp {p0} mục (các bản cũ nằm trong thùng rác)', {'p0': out.trashed.length + 1}))),
-    );
+    ScaffoldMessenger.of(context).showMessage(tr('Đã gộp {p0} mục (các bản cũ nằm trong thùng rác)', {'p0': out.trashed.length + 1}));
   }
 
   @override
@@ -42,11 +41,11 @@ class DuplicatesScreen extends StatelessWidget {
             appBar: AppBar(title: Text(tr('Mục trùng lặp'))),
             body: groups.isEmpty
                 ? Center(child: Text(tr('Không có mục trùng lặp')))
-                : ListView(padding: formPadding(MediaQuery.sizeOf(context).width, const EdgeInsets.all(12)), children: [
+                : ListView(padding: formPadding(MediaQuery.sizeOf(context).width, const EdgeInsets.all(Gap.md)), children: [
                     for (final g in groups)
                       Card(
                         child: Padding(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(Gap.md),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(_kind(g.kind), style: Theme.of(context).textTheme.labelLarge),
                             for (final i in g.items)

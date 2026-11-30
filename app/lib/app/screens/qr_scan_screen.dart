@@ -13,6 +13,8 @@ import 'item_editor_screen.dart';
 import '../i18n.dart';
 import '../qr_image.dart';
 import '../widgets/form_layout.dart';
+import '../constants.dart';
+import '../theme.dart';
 
 /// Quét QR bằng camera (hoặc chọn ảnh QR có sẵn). Hỗ trợ otpauth:// và otpauth-migration:// của Google Authenticator.
 class QrScanScreen extends StatefulWidget {
@@ -74,7 +76,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
       _cam = c;
       setState(() {});
       _tick = Timer.periodic(
-        const Duration(milliseconds: 700),
+        Timing.qrScanInterval,
         (_) => _scanFrame(),
       );
     } on Object catch (e) {
@@ -188,7 +190,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
           ),
           errorBuilder: (context, error) => Center(
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(Gap.xl),
               child: Text(
                 tr(
                   'Không mở được camera. Cấp quyền camera cho VanKey trong cài đặt điện thoại, hoặc chọn ảnh QR bên dưới.\n({p0})',
@@ -206,7 +208,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
             right: 16,
             child: Card(
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(Gap.md),
                 child: Text(_message!),
               ),
             ),
@@ -221,7 +223,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
     if (_camError != null) {
       view = Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(Gap.xl),
           child: Text(_camError!, textAlign: TextAlign.center),
         ),
       );
@@ -253,7 +255,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
             right: 16,
             child: Card(
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(Gap.md),
                 child: Text(_message!),
               ),
             ),
@@ -267,12 +269,12 @@ class _QrScanScreenState extends State<QrScanScreen> {
     appBar: AppBar(title: Text(tr('Quét mã QR'))),
     body: _mlKit ? _mobileBody() : _desktopBody(),
     bottomNavigationBar: FormBar(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(Gap.md),
       child: OutlinedButton.icon(
         onPressed: _fromImage,
         icon: const Icon(Icons.image_outlined),
         label: Padding(
-          padding: EdgeInsets.all(12),
+          padding: EdgeInsets.all(Gap.md),
           child: Text(tr('Chọn ảnh QR có sẵn')),
         ),
       ),

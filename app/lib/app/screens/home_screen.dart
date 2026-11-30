@@ -23,6 +23,7 @@ import '../item_list.dart';
 import '../widgets/speed_dial.dart';
 import 'desktop_home.dart';
 import 'unlock_history_screen.dart';
+import '../constants.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.controller});
@@ -50,7 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(tr('Có {p0} lần nhập sai trước lần mở khóa này.', {'p0': n})),
-        duration: const Duration(seconds: 10),
+        duration: Timing.failedAttemptsSnack,
         persist: false,
         action: SnackBarAction(
           label: tr('Xem'),
@@ -318,7 +319,7 @@ class _ItemsTabState extends State<_ItemsTab> {
       builder: (context, now) => Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+            padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.sm, 0),
             child: SizedBox(
               height: 56,
               child: Row(
@@ -369,9 +370,9 @@ class _ItemsTabState extends State<_ItemsTab> {
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2.5),
                         ),
-                        SyncStatus.error => const Icon(
+                        SyncStatus.error => Icon(
                           Icons.cloud_off,
-                          color: Colors.orange,
+                          color: AppColors.of(context).warn,
                         ),
                         _ => Icon(
                           c.conflicts.isEmpty

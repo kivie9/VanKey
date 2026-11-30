@@ -74,6 +74,14 @@ export interface Usage {
   matchedBytes: number;
 }
 
+/** Một sự kiện mở khóa đã mã hóa trên máy người dùng. */
+export interface UnlockEvent {
+  id: string;
+  /** Giây UNIX lúc máy chủ nhận. */
+  createdAt: number;
+  blob: Uint8Array;
+}
+
 export interface Attempt {
   count: number;
   /** Giây UNIX; 0 nếu không bị khóa. */
@@ -88,11 +96,15 @@ export interface Store {
   createUser(u: User): Promise<boolean>;
   /** Thay thông tin đăng nhập (đổi mật khẩu hoặc băm lại với số vòng mới). */
   setPassword(userId: string, salt: Uint8Array, pwHash: Uint8Array, kdfIter: number): Promise<void>;
-  /** Xóa hẳn tài khoản cùng kho và mọi thiết bị của nó. */
+  /** Xóa hẳn tài khoản cùng kho, lịch sử mở khóa và mọi thiết bị của nó, trong một giao dịch. */
   deleteUser(userId: string): Promise<void>;
 
   createDevice(d: Device): Promise<void>;
   deviceById(id: string): Promise<Device | null>;
+  /** Thiết bị cùng tài khoản của nó trong một lần đọc (chạy ở mọi yêu cầu cần đăng nhập). */
+  deviceWithUser(deviceId: string): Promise<{ device: Device; user: User } | null>;
+  /** Xóa dòng thiết bị đã gỡ hoặc hết hạn của tài khoản. */
+  purgeDeadDevices(userId: string, now: number): Promise<void>;
   deviceByRefreshHash(hash: string): Promise<Device | null>;
   /** Thiết bị mà token ngay trước đó có hash này (token đã bị thay). */
   deviceByPrevRefreshHash(hash: string): Promise<Device | null>;
@@ -116,12 +128,20 @@ export interface Store {
    */
   writeRecords(userId: string, keyEpoch: number, changes: RecordChange[], now: number): Promise<WriteResult[]>;
 
-  getAttempt(key: string): Promise<Attempt>;
+  /**
+   * Thêm sự kiện (bỏ qua id đã có) rồi chỉ giữ `keep` dòng mới nhận nhất của tài khoản, trong một giao dịch.
+   */
+  addUnlockEvents(userId: string, events: { id: string; blob: Uint8Array }[], now: number, keep: number): Promise<void>;
+  /** Sự kiện của tài khoản, mới nhận nhất trước, nhiều nhất `limit` dòng. */
+  unlockEvents(userId: string, limit: number): Promise<UnlockEvent[]>;
+
+  /** Bộ đếm của các khóa đã có dòng; khóa chưa có dòng thì không có trong kết quả. */
+  getAttempts(keys: string[]): Promise<Map<string, Attempt>>;
   /** Tăng số lần sai thêm 1 một cách nguyên tử (tạo dòng nếu chưa có) và trả về số lần sai mới. */
   bumpFailure(key: string, now: number): Promise<number>;
   /** Đặt thời điểm hết khóa (giây UNIX). */
   lockUntil(key: string, until: number): Promise<void>;
-  clearAttempt(key: string): Promise<void>;
+  clearAttempts(keys: string[]): Promise<void>;
   /** Xóa các dòng không còn cập nhật từ trước `before` (giây UNIX). */
   purgeAttempts(before: number): Promise<void>;
 }

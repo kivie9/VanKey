@@ -9,6 +9,7 @@ import '../crypto/kdf.dart';
 import '../crypto/passphrase.dart';
 import 'record_sync.dart';
 import 'sync_provider.dart';
+import 'unlock_remote.dart';
 
 /// Phiên đăng nhập vào máy chủ Cloudflare. Giữ refresh token: lưu ở nơi an toàn (Keystore), không lưu ra file thường.
 final class CloudflareSession {
@@ -83,6 +84,14 @@ final class CloudflareDevice {
 const cloudflareTermsVersion = '2026-11-27';
 
 /// Lỗi có thông điệp hiển thị được từ máy chủ (sai mật khẩu, tên đăng nhập đã dùng, bị khóa tạm...).
+/// Mã lỗi máy chủ trả về (trường `error`). Bản gốc ở `server/src/errors.ts`; chỉ chép những mã app cần so khớp
+/// (test `api_error_code_test.dart` kiểm tra chúng vẫn có ở máy chủ).
+abstract final class ApiErrorCode {
+  static const invalidCredentials = 'invalid_credentials';
+  static const wrongPassword = 'wrong_password';
+  static const noVault = 'no_vault';
+}
+
 final class CloudflareApiException implements Exception {
   const CloudflareApiException(this.status, this.code, this.message, {this.retryAfter});
   final int status;
@@ -297,7 +306,7 @@ final class CloudflareApi {
 }
 
 /// Đồng bộ qua máy chủ Cloudflare. Tự làm mới access token khi hết hạn; báo [SyncAuthException] khi phải đăng nhập lại.
-final class CloudflareSync implements RecordStore {
+final class CloudflareSync implements RecordStore, UnlockRemote {
   CloudflareSync(this.api, CloudflareSession session, {this.onSession}) : _session = session;
 
   final CloudflareApi api;
@@ -354,26 +363,41 @@ final class CloudflareSync implements RecordStore {
     throw api._apiError(r.$1, r.$2);
   }
 
-  /// Danh sách thiết bị của tài khoản (tự làm mới phiên nếu access token đã hết hạn).
-  Future<List<CloudflareDevice>> devices() async {
+  /// Làm mới phiên khi cần và thử lại một lần nếu token bị từ chối (dùng cho các lệnh của [api] tự ném lỗi).
+  Future<T> _withSession<T>(Future<T> Function(CloudflareSession s) call) async {
     await _ensureFresh();
     try {
-      return await api.devices(_session);
+      return await call(_session);
     } on SyncAuthException {
       await _refresh(); // token bị từ chối dù chưa hết hạn theo đồng hồ máy: thử làm mới một lần
-      return api.devices(_session);
+      return call(_session);
     }
   }
 
-  /// Gỡ một thiết bị của tài khoản (tự làm mới phiên nếu cần).
-  Future<void> revokeDevice(String id) async {
-    await _ensureFresh();
-    try {
-      await api.revokeDevice(_session, id);
-    } on SyncAuthException {
-      await _refresh();
-      await api.revokeDevice(_session, id);
-    }
+  /// Danh sách thiết bị của tài khoản.
+  Future<List<CloudflareDevice>> devices() => _withSession(api.devices);
+
+  /// Gỡ một thiết bị của tài khoản.
+  Future<void> revokeDevice(String id) => _withSession((s) => api.revokeDevice(s, id));
+
+  @override
+  Future<void> pushUnlockEvents(List<SealedUnlockEvent> events) async {
+    final (status, body, _) = await _authed(
+      (t) => api.send('POST', _session.baseUrl, '/v2/unlock-events', token: t, json: {
+        'events': [for (final e in events) {'id': e.id, 'blob': base64.encode(e.blob)}],
+      }),
+    );
+    if (status != 204) _vaultError(status, body);
+  }
+
+  @override
+  Future<List<SealedUnlockEvent>> fetchUnlockEvents() async {
+    final (status, body, _) = await _authed((t) => api.send('GET', _session.baseUrl, '/v2/unlock-events', token: t));
+    if (status != 200) _vaultError(status, body);
+    return [
+      for (final e in (_object(body)['events'] as List).cast<Map<String, dynamic>>())
+        SealedUnlockEvent(e['id'] as String, base64.decode(e['blob'] as String)),
+    ];
   }
 
   /// Đăng xuất thiết bị này trên máy chủ (gỡ thiết bị). Tự làm mới phiên trước, để access token hết hạn
@@ -418,7 +442,7 @@ final class CloudflareSync implements RecordStore {
   @override
   Future<RemoteVaultInfo?> fetchVault() async {
     final (status, body, _) = await _authed((t) => api.send('GET', _session.baseUrl, '/v2/vault', token: t));
-    if (status == 404 && _object(body)['error'] == 'no_vault') return null;
+    if (status == 404 && _object(body)['error'] == ApiErrorCode.noVault) return null;
     if (status != 200) _vaultError(status, body);
     final j = _object(body);
     return RemoteVaultInfo(

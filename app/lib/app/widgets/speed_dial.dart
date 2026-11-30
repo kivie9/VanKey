@@ -42,7 +42,7 @@ class _SpeedDialState extends State<SpeedDial> {
             curve: Curves.easeOut,
             child: _open
                 ? Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.only(bottom: Gap.md),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       // Nhãn cũng bấm được (không chỉ icon tròn).
                       // Nền được làm mờ khi menu mở, nên menu dùng màu thẻ bình thường là đủ nổi.

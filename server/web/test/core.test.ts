@@ -10,7 +10,7 @@ import { aeadOpen, hkdfSha256 } from '../src/core/crypto.ts';
 import { otpCode } from '../src/core/otp.ts';
 import { decryptPayload, parseHeader, parseRecoveryKey, parseVault, unwrapWithPassphrase, unwrapWithRecovery } from '../src/core/vault.ts';
 import { deriveRecordKey, openRecord, openRecords, sealRecord } from '../src/core/records.ts';
-import { readUnlockLog, unlockLabel } from '../src/core/unlock-log.ts';
+import { openUnlockEvents, unlockLabel } from '../src/core/unlock-log.ts';
 
 const root = new URL('../../../app/test/vectors/', import.meta.url);
 const web = JSON.parse(readFileSync(new URL('web-v1.json', root), 'utf8'));
@@ -136,13 +136,22 @@ test('bản ghi do lõi Dart mã hóa (records-v2): mở được từng dòng v
   assert.deepEqual(openRecord(recordKey, keys.vaultId, a.id, rec.keyEpoch, sealed), a.content);
 });
 
-test('lịch sử mở khóa: mới nhất trước, bỏ dòng hỏng, giữ phương thức lạ', () => {
-  const ev = (at: string, extra: object = {}) => ({ at, device: 'd1', name: 'Android', method: 'password', ok: true, ...extra });
-  const log = readUnlockLog({
-    schema: 1,
-    unlockLog: [ev('2026-11-29T04:00:00.000000Z'), null, 'x', { at: 1, device: 'd1' }, ev('2026-11-30T04:00:00.000001Z', { method: 'toString', ok: false })],
-  });
-  assert.deepEqual(log.map((e) => e.at), ['2026-11-30T04:00:00.000001Z', '2026-11-29T04:00:00.000000Z']);
-  assert.deepEqual(log.map(unlockLabel), ['Nhập sai: toString', 'Mật khẩu']);
-  assert.deepEqual(readUnlockLog({ schema: 1 }), []);
+test('lịch sử mở khóa do lõi Dart mã hóa: mở được; dòng bị tráo id hoặc sửa thì bỏ', async () => {
+  const rec = JSON.parse(readFileSync(new URL('records-v2.json', root), 'utf8'));
+  const keys = parseHeader(rec.header);
+  const vaultKey = await unwrapWithPassphrase(keys, web.vault.passphraseNfd, argon2id);
+  const { id, blobB64, content } = rec.unlockEvent;
+  const tampered = fromB64(blobB64);
+  tampered[tampered.length - 1] ^= 1;
+  const events = await openUnlockEvents(vaultKey, keys.vaultId, [
+    { id: 'tráo', blob: blobB64 },
+    { id, blob: toB64(tampered) },
+    { id, blob: '***' },
+    { id, blob: blobB64 },
+  ]);
+  assert.deepEqual(events, [{ id, ...content }]);
+  assert.equal(unlockLabel(events[0]), 'Nhập sai: Mật khẩu');
+  assert.equal(unlockLabel({ ...events[0], method: 'toString', ok: true }), 'toString');
+  // Khóa bản ghi kho không mở được lịch sử.
+  assert.throws(() => openRecord(new Uint8Array(32), keys.vaultId, id, 0, fromB64(blobB64)), { code: 'auth' });
 });

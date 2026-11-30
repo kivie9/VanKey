@@ -3,8 +3,10 @@
 //   session : refresh token, được niêm phong bằng khóa dẫn xuất từ vault key, nên không mở kho thì cũng không dùng được
 //   profile : tên đăng nhập (để điền sẵn), không bí mật
 //   tab:*   : khóa AES không xuất ra được, giữ phiên mở khóa của từng tab khi tải lại trang (xem tab-session.ts)
-const DB_NAME = 'vankey';
-const STORE = 'kv';
+import { StorageKeys } from './config.ts';
+
+const DB_NAME = StorageKeys.dbName;
+const STORE = StorageKeys.dbStore;
 
 export interface StoredVault {
   /** Bản cũ (cả kho một file) không có trường này và bị bỏ. */

@@ -467,6 +467,10 @@
 }
 
 /* Lịch sử đăng nhập, mở khóa */
+.history-tabs {
+  width: fit-content;
+  margin-top: 14px;
+}
 .history {
   max-width: 720px;
   padding-top: 18px;

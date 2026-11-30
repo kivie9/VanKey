@@ -16,7 +16,7 @@ import { vi } from '../../i18n/vi';
 
   <h2>1. Dữ liệu nằm ở đâu</h2>
   <ul>
-    <li><strong>Trên máy bạn:</strong> kho đã mã hóa (gồm cả lịch sử mở khóa: thời điểm, tên thiết bị, cách mở và lần nhập sai), cài đặt giao diện và nhắc nhở. Khóa mở kho được bọc bằng Android Keystore hoặc Windows Hello nếu bạn bật mở bằng vân tay.</li>
+    <li><strong>Trên máy bạn:</strong> kho đã mã hóa, lịch sử mở khóa đã mã hóa (thời điểm, tên thiết bị, cách mở và lần nhập sai), cài đặt giao diện và nhắc nhở. Khóa mở kho được bọc bằng Android Keystore hoặc Windows Hello nếu bạn bật mở bằng vân tay.</li>
     <li><strong>Máy chủ VanKey</strong> (chỉ khi bạn tạo tài khoản và bật đồng bộ): xem mục 2.</li>
     <li><strong>Google Drive</strong> (nếu bạn chọn): file kho đã mã hóa trong thư mục ẩn của app trên Drive của bạn.</li>
     <li><strong>Thư mục bạn chọn</strong> (nếu bạn đồng bộ qua thư mục): file kho đã mã hóa.</li>
@@ -29,9 +29,10 @@ import { vi } from '../../i18n/vi';
     <li>Thiết bị đã đăng nhập: tên thiết bị (tên mặc định nếu bạn không đặt), thời điểm đăng nhập, thời điểm hoạt động gần nhất, và băm của token làm mới. Token gốc không được lưu.</li>
     <li>Phiên bản Điều khoản và thời điểm bạn đồng ý khi đăng ký.</li>
     <li>Kho đã mã hóa: phần khóa đã được bọc, và mỗi mục là một bản ghi mã hóa riêng kèm mã ngẫu nhiên, số phiên bản và thời điểm ghi.</li>
+    <li>Lịch sử mở khóa: mỗi lần mở hoặc nhập sai là một dòng được mã hóa trên máy bạn, kèm mã ngẫu nhiên và thời điểm máy chủ nhận. Mỗi tài khoản giữ 500 dòng gần nhất. Phần này không nằm trong bản sao lưu của máy chủ.</li>
     <li>Địa chỉ IP của bạn, dạng chữ, trong bộ đếm chống dò mật khẩu và giới hạn đăng ký. Địa chỉ IPv6 được gom theo khối /64.</li>
   </ul>
-  <p>Máy chủ <strong>không</strong> lưu mật khẩu kho, mã khôi phục, mã 2FA, tên mục hay nội dung kho. Nó vẫn thấy tên đăng nhập, IP, thời điểm đăng nhập và đồng bộ, cùng số bản ghi, kích thước đã đệm của từng bản ghi và bản ghi nào thay đổi vào lúc nào. Lịch sử mở khóa nằm trong phần đã mã hóa, nhưng vì app đồng bộ sau mỗi lần mở khóa nên máy chủ có thể suy ra gần đúng lúc bạn mở kho.</p>
+  <p>Máy chủ <strong>không</strong> lưu mật khẩu kho, mã khôi phục, mã 2FA, tên mục hay nội dung kho. Nó vẫn thấy tên đăng nhập, IP, thời điểm đăng nhập và đồng bộ, cùng số bản ghi, kích thước đã đệm của từng bản ghi và bản ghi nào thay đổi vào lúc nào. Máy chủ không đọc được lịch sử mở khóa, nhưng thấy số dòng và lúc từng dòng được gửi lên, nên có thể suy ra gần đúng lúc bạn mở kho.</p>
 
   <h2>3. Bên thứ ba</h2>
   <ul>
@@ -44,7 +45,8 @@ import { vi } from '../../i18n/vi';
   <h2>4. Thời gian lưu</h2>
   <ul>
     <li><strong>Kho và tài khoản trên máy chủ:</strong> đến khi bạn xóa tài khoản.</li>
-    <li><strong>Dòng thiết bị đã gỡ hoặc hết hạn:</strong> hiện chưa được dọn tự động. Chúng sẽ bị xóa cùng tài khoản, hoặc khi bạn yêu cầu.</li>
+    <li><strong>Dòng thiết bị đã gỡ hoặc hết hạn:</strong> được xóa ở lần đăng nhập thiết bị mới kế tiếp của tài khoản, hoặc cùng tài khoản.</li>
+    <li><strong>Lịch sử mở khóa:</strong> 500 dòng gần nhất; xóa cùng tài khoản.</li>
     <li><strong>Bản sao lưu của máy chủ:</strong> mỗi ngày, tài khoản (tên đăng nhập, băm khóa đăng nhập, thông tin đồng ý Điều khoản) và kho đã mã hóa được sao lưu vào kho lưu trữ riêng tư trên Cloudflare R2, rồi tự xóa sau khoảng 30 ngày. Bản sao lưu không chứa địa chỉ IP hay phiên đăng nhập của thiết bị. Dữ liệu của tài khoản đã xóa còn lại trong các bản sao lưu cũ cho đến khi chúng hết hạn. Cơ sở dữ liệu D1 còn cho phép khôi phục về thời điểm trước đó, tối đa 30 ngày.</li>
     <li><strong>Bộ đếm IP và lần đăng nhập sai:</strong> tự dọn khi không được cập nhật trong khoảng 24 giờ.</li>
     <li><strong>Trên máy bạn:</strong> đến khi bạn xóa kho hoặc gỡ app.</li>

@@ -1,6 +1,5 @@
 import 'hlc.dart';
 import 'models.dart';
-import 'unlock_log.dart';
 
 /// Hai phiên bản khác nhau của cùng một mục, cả hai đã đổi so với bản chung gần nhất.
 final class ItemConflict {
@@ -144,19 +143,12 @@ MergeResult mergeVaults({required VaultData local, required VaultData remote, Va
       groups: uniqueGroups,
       items: mergedItems,
       tombstones: mergedTombs,
-      extra: _mergeExtra(local.extra, remote.extra),
+      extra: {...remote.extra, ...local.extra},
     ),
     conflicts: conflicts,
     changesLocal: changesLocal,
     changesRemote: changesRemote,
   );
-}
-
-/// Trường lạ: bản của máy này thắng. Riêng lịch sử mở khóa lấy **hợp** của hai bên.
-Map<String, dynamic> _mergeExtra(Map<String, dynamic> local, Map<String, dynamic> remote) {
-  final out = {...remote, ...local};
-  if (out.containsKey(UnlockLog.key)) out[UnlockLog.key] = UnlockLog.merge(local[UnlockLog.key], remote[UnlockLog.key]);
-  return out;
 }
 
 _State _winner(_State a, _State b, List<ItemConflict> conflicts, String id) {

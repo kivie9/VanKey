@@ -5,15 +5,19 @@ import { aeadOpen, aeadSeal, hkdfSha256 } from '../core/crypto.ts';
 import { deriveAuthKey, deriveLegacyAuthKey, hasLegacyAuthKey } from '../core/auth.ts';
 import { VaultError } from '../core/errors.ts';
 import { openRecords } from '../core/records.ts';
-import { parseHeader, unwrapWithPassphrase, unwrapWithRecovery } from '../core/vault.ts';
+import { openUnlockEvents } from '../core/unlock-log.ts';
+import type { UnlockEvent } from '../core/unlock-log.ts';
+import { RECOVERY_KEY_LENGTH, compactRecoveryKey, parseHeader, unwrapWithPassphrase, unwrapWithRecovery } from '../core/vault.ts';
 import type { VaultKeys, VaultPayload } from '../core/vault.ts';
-import { ApiError, NetworkError, deviceName, getDevices, login, logout, refresh } from './api.ts';
+import { ApiError, NetworkError, deviceName, getDevices, getUnlockEvents, login, logout, refresh } from './api.ts';
 import type { DeviceInfo, Session } from './api.ts';
 import * as db from './db.ts';
 import type { Profile, StoredSession, StoredVault } from './db.ts';
 import { workerArgon2 } from './kdf.ts';
 import { pullVault } from './vault-sync.ts';
 import * as tabSession from './tab-session.ts';
+import { ServerLimits, StorageKeys, Timing } from './config.ts';
+import { ErrorCode } from '../../../src/errors.ts';
 
 export type Phase = 'loading' | 'login' | 'locked' | 'unlocked';
 
@@ -45,10 +49,6 @@ interface Tokens {
 }
 
 const SESSION_INFO = utf8('vankey/web/session/v1');
-/** Không thao tác chừng này thì khóa (kể cả khi tải lại trang). Đóng tab thì khóa ngay. */
-export const IDLE_LOCK_MS = 15 * 60_000;
-/** Xem hoặc sao chép mật khẩu: đã nhập mật khẩu trong chừng này thì không hỏi lại. */
-const REVERIFY_MS = 2 * 60_000;
 
 let state: State = {
   phase: 'loading',
@@ -90,7 +90,7 @@ let lastActivity = 0;
 function message(e: unknown): string {
   if (e instanceof VaultError) return e.message;
   if (e instanceof ApiError) {
-    if (e.code === 'locked' || e.status === 429) return `Thử quá nhiều lần. Đợi ${e.retryAfter ?? 30} giây rồi thử lại.`;
+    if (e.code === ErrorCode.locked || e.status === 429) return `Thử quá nhiều lần. Đợi ${e.retryAfter ?? ServerLimits.defaultRetryAfterSeconds} giây rồi thử lại.`;
     if (e.status === 401) return 'Sai tên đăng nhập hoặc mật khẩu';
     return e.message;
   }
@@ -110,14 +110,14 @@ async function sealTokens(t: Tokens): Promise<void> {
   const nonce = randomBytes(24);
   try {
     const sealed = aeadSeal(k, nonce, utf8(JSON.stringify(t)), utf8(vaultId));
-    await db.put('session', { vaultId, nonce, sealed } satisfies StoredSession);
+    await db.put(StorageKeys.session, { vaultId, nonce, sealed } satisfies StoredSession);
   } finally {
     wipe(k);
   }
 }
 
 async function unsealTokens(): Promise<Tokens | null> {
-  const s = await db.get<StoredSession>('session');
+  const s = await db.get<StoredSession>(StorageKeys.session);
   if (!s || !vaultKey || s.vaultId !== vaultId) return null;
   const k = await sessionKey(vaultKey, vaultId);
   try {
@@ -139,24 +139,24 @@ async function accessToken(): Promise<string | null> {
   const run = async (): Promise<string | null> => {
     const t = await unsealTokens();
     if (!t) return null;
-    if (t.expiresAt - Date.now() > 30_000) return t.accessToken;
+    if (t.expiresAt - Date.now() > Timing.tokenRefreshMargin) return t.accessToken;
     const s = await refresh(t.refreshToken);
     const next = tokensFrom(s);
     await sealTokens(next);
     return next.accessToken;
   };
-  return navigator.locks ? navigator.locks.request('vankey-session', run) : run();
+  return navigator.locks ? navigator.locks.request(StorageKeys.sessionLock, run) : run();
 }
 
 // ---------- Vòng đời ----------
 
 export async function init(): Promise<void> {
-  let [vault, profile] = await Promise.all([db.get<StoredVault>('vault'), db.get<Profile>('profile')]);
+  let [vault, profile] = await Promise.all([db.get<StoredVault>(StorageKeys.vault), db.get<Profile>(StorageKeys.profile)]);
   if (vault && vault.format !== 2) {
     // Bản cất kiểu cũ (cả kho một file) không dùng được nữa: đăng nhập lại để tải kho.
     await tabSession.clear();
-    await db.del('vault');
-    await db.del('session');
+    await db.del(StorageKeys.vault);
+    await db.del(StorageKeys.session);
     vault = undefined;
   }
   set({ username: profile?.username ?? '', syncedAt: vault?.syncedAt ?? 0 });
@@ -207,8 +207,8 @@ export async function signIn(username: string, password: string): Promise<void> 
       return;
     }
     parseHeader(pulled.vault.header); // header hỏng thì dừng ở đây, không lưu
-    await db.put('vault', pulled.vault satisfies StoredVault);
-    await db.put('profile', { username: name } satisfies Profile);
+    await db.put(StorageKeys.vault, pulled.vault satisfies StoredVault);
+    await db.put(StorageKeys.profile, { username: name } satisfies Profile);
     void db.requestPersist();
     pendingTokens = tokensFrom(s);
     set({ username: name, syncedAt: Date.now(), signedOut: false });
@@ -226,14 +226,14 @@ export async function signIn(username: string, password: string): Promise<void> 
 const openStored = (key: Uint8Array, v: StoredVault) => openRecords(key, v.vaultId, v.keyEpoch, v.records);
 
 async function openLocal(unwrap: (p: VaultKeys) => Promise<Uint8Array>): Promise<void> {
-  const v = await db.get<StoredVault>('vault');
+  const v = await db.get<StoredVault>(StorageKeys.vault);
   if (!v) throw new VaultError('corrupt', 'Không thấy kho trên máy');
   const key = await unwrap(parseHeader(v.header));
   const payload = await openStored(key, v);
   vaultKey = key;
   vaultId = v.vaultId;
   verifiedAt = Date.now();
-  await tabSession.save(key, vaultId, Date.now() + IDLE_LOCK_MS, verifiedAt).catch(() => {});
+  await tabSession.save(key, vaultId, Date.now() + Timing.idleLock, verifiedAt).catch(() => {});
   if (pendingTokens) {
     await sealTokens(pendingTokens);
     pendingTokens = null;
@@ -275,7 +275,7 @@ export async function sync(password?: string): Promise<void> {
       set({ signedOut: true });
       return;
     }
-    const local = await db.get<StoredVault>('vault');
+    const local = await db.get<StoredVault>(StorageKeys.vault);
     const pulled = await pullVault(token, local);
     if (pulled?.changed) {
       const next = pulled.vault;
@@ -295,18 +295,17 @@ export async function sync(password?: string): Promise<void> {
         vaultKey = key;
         vaultId = next.vaultId;
         if (old) await sealTokens(old);
-        await tabSession.save(key, vaultId, Date.now() + IDLE_LOCK_MS, verifiedAt).catch(() => {});
+        await tabSession.save(key, vaultId, Date.now() + Timing.idleLock, verifiedAt).catch(() => {});
       }
-      await db.put('vault', next);
+      await db.put(StorageKeys.vault, next);
       if (state.phase === 'unlocked') set({ payload });
     } else if (pulled) {
-      await db.put('vault', pulled.vault);
+      await db.put(StorageKeys.vault, pulled.vault);
     }
     set({ syncedAt: Date.now(), signedOut: false, unreachable: false });
   } catch (e) {
-    if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-      await db.del('session');
-      set({ signedOut: true });
+    if (isSessionRejected(e)) {
+      await dropSession();
     } else if (e instanceof NetworkError) {
       set({ unreachable: true });
     } else {
@@ -317,28 +316,47 @@ export async function sync(password?: string): Promise<void> {
   }
 }
 
-export type DevicesResult = { ok: true; devices: DeviceInfo[] } | { ok: false; message: string };
+/** Máy chủ từ chối phiên (hết hạn hoặc thiết bị đã bị gỡ). */
+const isSessionRejected = (e: unknown) => e instanceof ApiError && (e.status === 401 || e.status === 403);
+
+/** Bỏ phiên đăng nhập đã hỏng: dữ liệu trên máy vẫn mở được, chỉ không đồng bộ được nữa. */
+async function dropSession(): Promise<void> {
+  await db.del(StorageKeys.session);
+  set({ signedOut: true });
+}
+
+export type Loaded<T> = { ok: true; value: T } | { ok: false; message: string };
 
 const SIGNED_OUT = 'Phiên đăng nhập đã hết hoặc trình duyệt này đã bị gỡ. Đăng xuất rồi đăng nhập lại để xem.';
 
-/** Danh sách phiên đăng nhập của tài khoản. Luôn hỏi máy chủ, không cất trên trình duyệt. */
-export async function loadDevices(): Promise<DevicesResult> {
+/** Đọc một thứ cần đăng nhập. Luôn hỏi máy chủ, không cất trên trình duyệt. */
+async function load<T>(read: (token: string) => Promise<T>): Promise<Loaded<T>> {
   try {
     const token = await accessToken();
     if (!token) {
       set({ signedOut: true });
       return { ok: false, message: SIGNED_OUT };
     }
-    return { ok: true, devices: await getDevices(token) };
+    return { ok: true, value: await read(token) };
   } catch (e) {
-    if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-      await db.del('session');
-      set({ signedOut: true });
+    if (isSessionRejected(e)) {
+      await dropSession();
       return { ok: false, message: SIGNED_OUT };
     }
     return { ok: false, message: message(e) };
   }
 }
+
+/** Danh sách phiên đăng nhập của tài khoản. */
+export const loadDevices = (): Promise<Loaded<DeviceInfo[]>> => load(getDevices);
+
+/** Lịch sử mở khóa do các app gửi lên, giải mã trên trình duyệt bằng khóa kho đang mở. */
+export const loadUnlockHistory = (): Promise<Loaded<UnlockEvent[]>> =>
+  load(async (token) => {
+    const rows = await getUnlockEvents(token);
+    if (!vaultKey) return []; // vừa bị khóa trong lúc tải
+    return openUnlockEvents(vaultKey, vaultId, rows);
+  });
 
 export function lock(): void {
   wipe(vaultKey);
@@ -380,11 +398,11 @@ function touch(): void {
   if (state.phase !== 'unlocked') return;
   lastActivity = Date.now();
   clearTimeout(idleTimer);
-  idleTimer = window.setTimeout(lock, IDLE_LOCK_MS);
-  // Gia hạn phiên của tab, ghi tối đa 15 giây một lần.
-  if (lastActivity - savedExpiry > 15_000) {
+  idleTimer = window.setTimeout(lock, Timing.idleLock);
+  // Gia hạn phiên của tab, không ghi quá dày.
+  if (lastActivity - savedExpiry > Timing.tabExpiryWriteEvery) {
     savedExpiry = lastActivity;
-    tabSession.update({ expiresAt: lastActivity + IDLE_LOCK_MS });
+    tabSession.update({ expiresAt: lastActivity + Timing.idleLock });
   }
 }
 
@@ -392,7 +410,7 @@ function setupAutoLock(): void {
   for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, touch, { passive: true });
   // Tab ở nền thì trình duyệt có thể làm chậm bộ hẹn giờ: quay lại thì kiểm tra theo đồng hồ.
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && state.phase === 'unlocked' && Date.now() - lastActivity >= IDLE_LOCK_MS) lock();
+    if (!document.hidden && state.phase === 'unlocked' && Date.now() - lastActivity >= Timing.idleLock) lock();
   });
 }
 
@@ -403,7 +421,7 @@ let verifyResolve: ((ok: boolean) => void) | null = null;
 /** `true` nếu được phép xem: vừa nhập mật khẩu gần đây, hoặc người dùng nhập lại đúng. */
 export function requestVerify(): Promise<boolean> {
   if (state.phase !== 'unlocked') return Promise.resolve(false);
-  if (Date.now() - verifiedAt < REVERIFY_MS) return Promise.resolve(true);
+  if (Date.now() - verifiedAt < Timing.reverify) return Promise.resolve(true);
   verifyResolve?.(false);
   set({ verifying: true, verifyBusy: false, verifyError: '' });
   return new Promise((resolve) => {
@@ -416,14 +434,14 @@ export async function submitVerify(secret: string): Promise<void> {
   set({ verifyBusy: true, verifyError: '' });
   let key: Uint8Array | null = null;
   try {
-    const v = await db.get<StoredVault>('vault');
+    const v = await db.get<StoredVault>(StorageKeys.vault);
     if (!v) throw new VaultError('corrupt', 'Không thấy kho trên máy');
     const parsed = parseHeader(v.header);
     try {
       key = await unwrapWithPassphrase(parsed, secret, workerArgon2);
     } catch (e) {
       // Người mở bằng recovery key có thể xác nhận lại bằng chính recovery key.
-      if (!(e instanceof VaultError && e.code === 'auth') || secret.replace(/[\s-]/g, '').length !== 24) throw e;
+      if (!(e instanceof VaultError && e.code === 'auth') || compactRecoveryKey(secret).length !== RECOVERY_KEY_LENGTH) throw e;
       key = await unwrapWithRecovery(parsed, secret);
     }
     if (!vaultKey || !bytesEqual(key, vaultKey)) throw new VaultError('auth', 'Sai mật khẩu');
@@ -458,7 +476,7 @@ export async function copySecret(text: string): Promise<boolean> {
   }
   copiedAt = Date.now();
   clearTimeout(clipTimer);
-  clipTimer = window.setTimeout(clearClipboardNow, 30_000);
+  clipTimer = window.setTimeout(clearClipboardNow, Timing.clipboardClear);
   return true;
 }
 

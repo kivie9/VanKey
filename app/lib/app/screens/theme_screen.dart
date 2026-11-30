@@ -5,6 +5,7 @@ import '../widgets/form_layout.dart';
 import '../theme.dart';
 import '../vault_controller.dart';
 import '../i18n.dart';
+import '../constants.dart';
 
 class ThemeScreen extends StatelessWidget {
   const ThemeScreen({super.key, required this.controller});
@@ -19,21 +20,21 @@ class ThemeScreen extends StatelessWidget {
         padding: formPadding(MediaQuery.sizeOf(context).width),
         children: [
           Text(tr('Chế độ'), style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 8),
+          const SizedBox(height: Gap.sm),
           SegmentedButton<String>(
             segments: [
               ButtonSegment(
-                value: 'system',
+                value: ThemeCode.system,
                 label: Text(tr('Hệ thống')),
                 icon: Icon(Icons.brightness_auto),
               ),
               ButtonSegment(
-                value: 'light',
+                value: ThemeCode.light,
                 label: Text(tr('Sáng')),
                 icon: Icon(Icons.light_mode_outlined),
               ),
               ButtonSegment(
-                value: 'dark',
+                value: ThemeCode.dark,
                 label: Text(tr('Tối')),
                 icon: Icon(Icons.dark_mode_outlined),
               ),
@@ -41,9 +42,9 @@ class ThemeScreen extends StatelessWidget {
             selected: {controller.themeMode},
             onSelectionChanged: (s) => controller.setTheme(s.first),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: Gap.xl),
           Text(tr('Màu nhấn'), style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 12),
+          const SizedBox(height: Gap.md),
           Wrap(
             spacing: 14,
             runSpacing: 14,
@@ -60,7 +61,7 @@ class ThemeScreen extends StatelessWidget {
                       width: 48,
                       height: 48,
                       // Vòng chọn lấy đúng màu của swatch (không dùng onSurface: ở giao diện tối nó gần trắng).
-                      padding: const EdgeInsets.all(4),
+                      padding: const EdgeInsets.all(Gap.xs),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: controller.accent == i

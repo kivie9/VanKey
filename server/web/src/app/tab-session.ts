@@ -7,9 +7,10 @@
 // trình duyệt (profile) trong lúc phiên còn hạn có thể mở được. Vì vậy phiên luôn có hạn ngắn (thời gian tự khóa).
 import { buf, fromB64, randomBytes, toB64, utf8 } from '../core/bytes.ts';
 import * as db from './db.ts';
+import { StorageKeys, Timing } from './config.ts';
 
-const SS_KEY = 'vankey.unlock';
-const ORPHAN_MS = 24 * 3600_000;
+const SS_KEY = StorageKeys.tabUnlock;
+const tabKey = (id: string | undefined) => `${StorageKeys.tabPrefix}${id}`;
 
 interface Blob {
   id: string;
@@ -46,7 +47,7 @@ export async function save(vaultKey: Uint8Array, vaultId: string, expiresAt: num
   const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   const iv = randomBytes(12);
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: buf(iv), additionalData: buf(utf8(vaultId)) }, key, buf(vaultKey)));
-  await db.put(`tab:${id}`, { key, createdAt: Date.now() } satisfies KeyRecord);
+  await db.put(tabKey(id), { key, createdAt: Date.now() } satisfies KeyRecord);
   write({ id, vaultId, iv: toB64(iv), ct: toB64(ct), expiresAt, verifiedAt });
 }
 
@@ -64,7 +65,7 @@ export async function restore(): Promise<{ vaultKey: Uint8Array; vaultId: string
     return null;
   }
   try {
-    const rec = await db.get<KeyRecord>(`tab:${b.id}`);
+    const rec = await db.get<KeyRecord>(tabKey(b.id));
     if (!rec) throw new Error('mất khóa');
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf(fromB64(b.iv)), additionalData: buf(utf8(b.vaultId)) }, rec.key, buf(fromB64(b.ct)));
     return { vaultKey: new Uint8Array(plain), vaultId: b.vaultId, verifiedAt: b.verifiedAt };
@@ -81,15 +82,15 @@ export async function clear(): Promise<void> {
   } catch {
     // bỏ qua
   }
-  if (b) await db.del(`tab:${b.id}`).catch(() => {});
+  if (b) await db.del(tabKey(b.id)).catch(() => {});
 }
 
 /** Xóa khóa của các tab đã đóng mà chưa kịp dọn (đóng tab không có sự kiện nào chắc chắn chạy). */
 export async function cleanupOrphans(): Promise<void> {
   const current = read()?.id;
   for (const k of await db.keys()) {
-    if (!k.startsWith('tab:') || k === `tab:${current}`) continue;
+    if (!k.startsWith(StorageKeys.tabPrefix) || k === tabKey(current)) continue;
     const rec = await db.get<KeyRecord>(k);
-    if (!rec || Date.now() - rec.createdAt > ORPHAN_MS) await db.del(k);
+    if (!rec || Date.now() - rec.createdAt > Timing.orphanTabKey) await db.del(k);
   }
 }

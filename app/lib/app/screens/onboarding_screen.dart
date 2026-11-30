@@ -67,7 +67,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       for (final t in [_pass, _confirm, _code]) {
         t.clear();
       }
-      if (selfHost && _url.text.isEmpty) _url.text = 'https://';
+      if (selfHost && _url.text.isEmpty) _url.text = ServerPolicy.urlPrefill;
     });
   }
 
@@ -277,7 +277,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         textInputAction: TextInputAction.next,
         decoration: InputDecoration(
           labelText: tr('Tên đăng nhập'),
-          helperText: _register ? tr('3 đến 32 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang') : null,
+          helperText: _register ? AccountPolicy.usernameRule : null,
         ),
         onChanged: (_) => setState(() {}),
       ),

@@ -23,11 +23,11 @@ Future<void> openExternalUrl(BuildContext context, VaultController controller, S
   final uri = Uri.tryParse(text);
   final messenger = ScaffoldMessenger.of(context);
   if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) {
-    messenger.showSnackBar(SnackBar(content: Text(tr('Link không hợp lệ'))));
+    messenger.showMessage(tr('Link không hợp lệ'));
     return;
   }
   final ok = await controller.external(() => launchUrl(uri, mode: LaunchMode.externalApplication));
-  if (!ok) messenger.showSnackBar(SnackBar(content: Text(tr('Không mở được link'))));
+  if (!ok) messenger.showMessage(tr('Không mở được link'));
 }
 
 /// Nhấn giữ một mục: hiện ngay các thao tác nhanh, khỏi phải mở chi tiết.

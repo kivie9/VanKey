@@ -27,8 +27,8 @@ class TermsConsent extends StatelessWidget {
           Wrap(
             spacing: 8,
             children: [
-              TextButton(onPressed: () => Legal.open('terms'), child: Text(tr('Đọc Điều khoản sử dụng'))),
-              TextButton(onPressed: () => Legal.open('privacy'), child: Text(tr('Đọc Chính sách quyền riêng tư'))),
+              TextButton(onPressed: () => Legal.open(LegalPage.terms), child: Text(tr('Đọc Điều khoản sử dụng'))),
+              TextButton(onPressed: () => Legal.open(LegalPage.privacy), child: Text(tr('Đọc Chính sách quyền riêng tư'))),
             ],
           ),
       ],

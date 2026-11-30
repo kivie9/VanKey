@@ -1,5 +1,6 @@
 import '../core/vault/hlc.dart';
 import '../core/vault/models.dart';
+import 'format.dart';
 
 /// Dữ liệu mẫu để xem giao diện: đủ loại mục, logo, 2FA các kiểu, nhắc nhở, thẻ, yêu thích, thùng rác...
 /// Tất cả đều là giá trị giả, không phải tài khoản thật.
@@ -54,7 +55,7 @@ List<Item> buildDemoItems(HlcClock clock, {DateTime? now}) {
     mk(ItemType.totp, 'Dịch vụ chu kỳ 60 giây', v: {'account': 'demo'}, totp: const TotpParams(secret: secret, period: 60)),
     // Khóa / API
     mk(ItemType.key, 'OpenAI API key', v: {'service': 'OpenAI', 'key': 'sk-demo-0000000000000000000000000000', 'expiry': '${t.year + 1}-01-15'}, tag: 'Công việc'),
-    mk(ItemType.key, 'Khóa SSH máy chủ (sắp hết hạn)', v: {'service': 'VPS', 'key': 'ssh-ed25519 AAAADEMO van@laptop', 'expiry': '${t.add(const Duration(days: 12)).year}-${t.add(const Duration(days: 12)).month.toString().padLeft(2, '0')}-${t.add(const Duration(days: 12)).day.toString().padLeft(2, '0')}'}, tag: 'Công việc'),
+    mk(ItemType.key, 'Khóa SSH máy chủ (sắp hết hạn)', v: {'service': 'VPS', 'key': 'ssh-ed25519 AAAADEMO van@laptop', 'expiry': formatIsoDate(t.add(const Duration(days: 12)))}, tag: 'Công việc'),
     // Ví tiền mã hóa
     mk(ItemType.crypto, 'Ví Metamask', v: {'wallet': 'MetaMask', 'address': '0xDEMO0000000000000000000000000000000000AB', 'seedPhrase': 'apple banana cherry delta eagle frost grape hotel igloo jungle kite lemon'}, tag: 'Tài chính'),
     // Thẻ ngân hàng

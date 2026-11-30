@@ -16,7 +16,7 @@ Each item is its own encrypted record, so only changed records travel. Merging i
 | Overwrites | `rev` compare-and-swap per row | A device with an old copy cannot overwrite a newer one |
 | Deletion | tombstone **inside the ciphertext** | Content does not tell a deletion from an edit (sizes can still hint) |
 
-A record is `{"item": …}`, `{"tombstone": …}` (permanent deletion), or `{"meta": {schema, groups, …}}` (record ID `meta`). `meta` also carries the unlock history (`unlockLog`, [vault-format.md](vault-format.md) section 6.1). Items keep the format of [vault-format.md](vault-format.md) section 6, including unknown fields.
+A record is `{"item": …}`, `{"tombstone": …}` (permanent deletion), or `{"meta": {schema, groups, …}}` (record ID `meta`). Items keep the format of [vault-format.md](vault-format.md) section 6, including unknown fields.
 
 ## 2. Record encryption
 
@@ -60,13 +60,25 @@ Rules:
 
 The web app is read-only: it keeps the records encrypted in IndexedDB, downloads only changes, and unlocks offline.
 
-## 5. Security trade-offs
+## 5. Unlock history
 
-The server sees the number of records, their padded sizes, and which record changes when. Every unlock adds to the unlock history, so the `meta` record is rewritten after each unlock of a synced device: **the server can infer roughly when the vault is unlocked**, though not how, nor whether earlier attempts failed (padding hides small size changes, not growth).
+Stored apart from the vault, so unlocking never rewrites a vault record.
+
+- **Server:** table `unlock_events` (`seq`, `user_id`, `event_id`, `created_at`, `blob`), one row per event, append only. The newest 500 rows per account are kept. It is deleted with the account and is **not** in the R2 backup.
+- **Encryption:** the record format of section 2 with its own key, `HKDF-SHA256(ikm = vault key, salt = empty, info = "vankey/unlock/v1")`, and AAD `vankey/unlock/v1|<vaultId>|<eventId>|0`. Plaintext: `{at, device, name, method, ok}`. `method` is `password`, `recovery`, `biometric`, `remembered`, `signIn` or `reauth`; `ok: false` is a wrong entry.
+- **API** (access token required): `POST /v2/unlock-events` `{events: [{id, blob}]}` takes 1 to 20 events of at most 1 KB each and answers 204; an ID that already exists is ignored. `GET /v2/unlock-events` returns `{events: [{id, createdAt, blob}]}`, newest first.
+- **App:** events and the IDs not yet sent are kept in `unlock_history.bin`, encrypted with the same key. Unsent events go out after a successful vault sync. The history is downloaded only when its screen is opened; a row that does not decrypt is skipped. Wrong entries made while the vault is locked wait in the OS secure storage (time and method only) until the next unlock.
+- **Without the VanKey server** (Google Drive or folder sync), each device has only its own history.
+
+## 6. Security trade-offs
+
+The server sees the number of records, their padded sizes, and which record changes when.
 
 A malicious or compromised server cannot read, alter or swap records, but it can **hide a change** or **replay an old record**. The client ignores a record whose `rev` is lower than one it has seen, and never treats a missing record as a deletion. A server that forges a higher `rev` on an old record is **not detected**, and a new device has nothing to compare with. Full protection would need a signed manifest.
 
-## 6. Not done
+The server cannot read or alter unlock events or invent new ones, but it can delete or hide unlock events, and it sees how many arrive and when: **it can infer roughly when the vault is unlocked**, and roughly how many entries (right or wrong) there were.
+
+## 7. Not done
 
 - **Rotating the vault key:** `rotateVaultKey` exists in the core but no screen uses it. `key_epoch` is reserved; rotation would need to replace the header and every record atomically.
 - Checking D1's current per-request limits against the chosen 20 changes per request on the real service.
