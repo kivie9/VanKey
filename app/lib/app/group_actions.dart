@@ -211,7 +211,7 @@ Future<void> manageGroups(BuildContext context, VaultController c) {
     context: context,
     isScrollControlled: true,
     builder: (ctx) => ListenableBuilder(
-      listenable: c,
+      listenable: Listenable.merge([c.vaultChanges, c.prefsChanges]),
       builder: (ctx, _) {
         final groups = c.groups;
         return SafeArea(
@@ -344,7 +344,7 @@ Future<void> _pickTagColor(
 ) => showModalBottomSheet<void>(
   context: context,
   builder: (ctx) => ListenableBuilder(
-    listenable: c,
+    listenable: Listenable.merge([c.vaultChanges, c.prefsChanges]),
     builder: (ctx, _) {
       final current = c.tagColor(name).toARGB32();
       return SafeArea(

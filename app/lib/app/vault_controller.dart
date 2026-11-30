@@ -860,11 +860,108 @@ class VaultController extends ChangeNotifier {
   /// Báo giao diện dựng lại. Các phần mở rộng trong file `part` không gọi thẳng được [notifyListeners] (protected).
   void _notify() => notifyListeners();
 
+  // ---- Báo thay đổi theo nhóm ----
+  //
+  // Nghe thẳng controller thì dựng lại sau MỌI thay đổi (gõ sửa một mục, mỗi nhịp đồng bộ, bật tắt `busy`). Màn hình
+  // chỉ cần một phần trạng thái thì nghe nhóm tương ứng. Nhóm không cần ai tự báo: mỗi lần [notifyListeners], trạng thái
+  // của từng nhóm được so với lần trước (giá trị hoặc danh tính đối tượng, vì dữ liệu ở đây không bao giờ bị sửa tại
+  // chỗ) và chỉ nhóm nào thật sự đổi mới được báo. Thêm trạng thái mới mà màn hình nghe theo nhóm cần thấy thì phải
+  // thêm nó vào [_topicState] của nhóm đó.
+
+  final _phaseTopic = _Topic();
+  final _statusTopic = _Topic();
+  final _vaultTopic = _Topic();
+  final _prefsTopic = _Topic();
+  final _appearanceTopic = _Topic();
+  final _syncTopic = _Topic();
+  final _historyTopic = _Topic();
+
+  /// Mở, khóa, về màn đầu ([phase]).
+  Listenable get phaseChanges => _phaseTopic;
+
+  /// [phase], [busy], [error], mã khôi phục chờ lưu, chế độ không mật khẩu và sinh trắc.
+  Listenable get statusChanges => _statusTopic;
+
+  /// Dữ liệu trong kho ([data]) và các mục xung đột.
+  Listenable get vaultChanges => _vaultTopic;
+
+  /// Cài đặt dùng khi hiển thị danh sách và mục: gom nhóm, sắp xếp, thẻ, logo, nhắc nhở đã hoãn, tự khóa.
+  Listenable get prefsChanges => _prefsTopic;
+
+  /// Ngôn ngữ, chủ đề sáng tối và màu nhấn: đổi là phải dựng lại cả MaterialApp.
+  Listenable get appearanceChanges => _appearanceTopic;
+
+  /// Nơi đồng bộ, trạng thái đồng bộ, tài khoản và máy chủ.
+  Listenable get syncChanges => _syncTopic;
+
+  /// Lịch sử mở khóa.
+  Listenable get historyChanges => _historyTopic;
+
+  Map<_Topic, List<Object?>> _topicState() => {
+    _phaseTopic: [phase],
+    _statusTopic: [phase, busy, error, pendingRecovery, noPassword, biometricEnabled, bioNeedsReenable],
+    _vaultTopic: [data, conflicts],
+    _prefsTopic: [
+      groupBy,
+      sortBy,
+      lastType,
+      showLogos,
+      tagColors,
+      extraTags,
+      snoozed,
+      lockAfterSeconds,
+      blockScreenshots,
+    ],
+    _appearanceTopic: [language, themeMode, accent],
+    _syncTopic: [
+      provider,
+      syncStatus,
+      syncError,
+      lastSync,
+      cfSession,
+      _settings.sync,
+      _server.customUrl,
+      _server.inviteCode,
+      _server.headers,
+    ],
+    _historyTopic: [unlockEvents],
+  };
+
+  Map<_Topic, List<Object?>>? _lastTopicState;
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    final now = _topicState();
+    final last = _lastTopicState;
+    _lastTopicState = now;
+    for (final e in now.entries) {
+      final before = last?[e.key];
+      if (before == null || !_sameState(before, e.value)) e.key.fire();
+    }
+  }
+
+  static bool _sameState(List<Object?> a, List<Object?> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!identical(a[i], b[i]) && a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   @override
   void dispose() {
     _saveTimer?.cancel();
     _syncTimer?.cancel();
     _notifyTimer?.cancel();
+    for (final t in [_phaseTopic, _statusTopic, _vaultTopic, _prefsTopic, _appearanceTopic, _syncTopic, _historyTopic]) {
+      t.dispose();
+    }
     super.dispose();
   }
+}
+
+/// Một nhóm thay đổi của [VaultController] (xem [VaultController.vaultChanges] và các nhóm khác).
+final class _Topic extends ChangeNotifier {
+  void fire() => notifyListeners();
 }

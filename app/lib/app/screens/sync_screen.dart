@@ -74,7 +74,7 @@ class SyncScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: controller,
+        listenable: Listenable.merge([controller.syncChanges, controller.vaultChanges, controller.statusChanges]),
         builder: (context, _) {
           final on = controller.provider != null;
           final syncing = controller.syncStatus == SyncStatus.syncing;
@@ -218,7 +218,7 @@ class ConflictsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: controller,
+        listenable: Listenable.merge([controller.syncChanges, controller.vaultChanges, controller.statusChanges]),
         builder: (context, _) => Scaffold(
           appBar: AppBar(title: Text(tr('Mục xung đột'))),
           body: controller.conflicts.isEmpty

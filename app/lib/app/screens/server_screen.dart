@@ -251,7 +251,7 @@ class _ServerScreenState extends State<ServerScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.controller,
+    listenable: widget.controller.syncChanges,
     builder: (context, _) {
       final signedIn = widget.controller.signedInToServer;
       return Scaffold(

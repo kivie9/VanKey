@@ -144,7 +144,7 @@ class _DesktopHomeState extends State<DesktopHome> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _c,
+    listenable: Listenable.merge([_c.vaultChanges, _c.prefsChanges, _c.syncChanges, _c.statusChanges]),
     builder: (context, _) {
       final s = _surfaces(context);
       final live = _c.data.items.where((i) => !i.inTrash).toList();

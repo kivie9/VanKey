@@ -75,7 +75,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return ListenableBuilder(
-      listenable: c,
+      listenable: Listenable.merge([c.statusChanges, c.syncChanges]),
       builder: (context, _) => AuthShell(
         maxWidth: 460,
         // Hình lớn chỉ hiện ở bước chọn; các bước sau cần chỗ cho form.

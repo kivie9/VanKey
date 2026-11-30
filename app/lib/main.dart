@@ -59,7 +59,7 @@ class _VanKeyAppState extends State<VanKeyApp> with WidgetsBindingObserver {
 
     // whenComplete: khởi động lỗi giữa chừng cũng không để cửa sổ ẩn mãi.
     _controller.init(onSettingsLoaded: showFirstFrame).whenComplete(showFirstFrame);
-    _controller.addListener(() {
+    _controller.phaseChanges.addListener(() {
       // Khóa kho hoặc đăng xuất thì đóng mọi màn đang mở (chi tiết, sửa, cài đặt...).
       if (_controller.phase != Phase.unlocked && _lastPhase == Phase.unlocked) {
         _nav.currentState?.popUntil((r) => r.isFirst);
@@ -89,9 +89,14 @@ class _VanKeyAppState extends State<VanKeyApp> with WidgetsBindingObserver {
     }
   }
 
+  /// ThemeData theo (độ sáng, màu nhấn): dựng một lần, không tạo lại mỗi khi MaterialApp dựng lại.
+  final _themes = <(Brightness, int), ThemeData>{};
+  ThemeData _theme(Brightness b) => _themes.putIfAbsent((b, _controller.accent), () => AppTheme.build(b, _controller.accent));
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: _controller,
+        // Chỉ những gì MaterialApp dùng: sửa mục hay đồng bộ không dựng lại cả app. Màn hình tự nghe phần nó cần.
+        listenable: Listenable.merge([_controller.appearanceChanges, _controller.phaseChanges]),
         builder: (context, _) {
           Lang.set(Lang.resolve(_controller.language, WidgetsBinding.instance.platformDispatcher.locale.languageCode));
           // Navigator phải đổi khóa cùng MaterialApp: giữ GlobalKey cũ thì nó được chuyển sang cây mới cùng các
@@ -105,8 +110,8 @@ class _VanKeyAppState extends State<VanKeyApp> with WidgetsBindingObserver {
           navigatorKey: _nav,
           title: AppInfo.name,
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.build(Brightness.light, _controller.accent),
-          darkTheme: AppTheme.build(Brightness.dark, _controller.accent),
+          theme: _theme(Brightness.light),
+          darkTheme: _theme(Brightness.dark),
           themeMode: switch (_controller.themeMode) {
             ThemeCode.light => ThemeMode.light,
             ThemeCode.dark => ThemeMode.dark,

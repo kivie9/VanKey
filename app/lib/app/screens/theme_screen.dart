@@ -13,7 +13,7 @@ class ThemeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
+    listenable: controller.appearanceChanges,
     builder: (context, _) => Scaffold(
       appBar: AppBar(title: Text(tr('Giao diện'))),
       body: ListView(

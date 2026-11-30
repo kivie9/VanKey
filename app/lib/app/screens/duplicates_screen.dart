@@ -34,7 +34,7 @@ class DuplicatesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: controller,
+        listenable: Listenable.merge([controller.vaultChanges, controller.prefsChanges]),
         builder: (context, _) {
           final groups = findDuplicates(controller.data.items);
           return Scaffold(

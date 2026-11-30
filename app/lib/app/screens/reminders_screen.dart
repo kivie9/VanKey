@@ -55,7 +55,7 @@ class RemindersScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: controller,
+        listenable: Listenable.merge([controller.vaultChanges, controller.prefsChanges]),
         builder: (context, _) {
           final alerts = pendingAlerts(controller.data.items, DateTime.now(), snoozedUntil: controller.snoozed);
           return Scaffold(

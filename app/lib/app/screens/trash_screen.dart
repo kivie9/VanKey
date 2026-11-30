@@ -14,7 +14,7 @@ class TrashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: controller,
+        listenable: Listenable.merge([controller.vaultChanges, controller.prefsChanges]),
         builder: (context, _) {
           final items = controller.data.items.where((i) => i.inTrash).toList();
           return Scaffold(

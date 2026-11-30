@@ -74,7 +74,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return ListenableBuilder(
-      listenable: c,
+      listenable: Listenable.merge([c.vaultChanges, c.prefsChanges]),
       builder: (context, _) {
         final item = c.data.byId(widget.itemId);
         if (item == null || item.inTrash) {

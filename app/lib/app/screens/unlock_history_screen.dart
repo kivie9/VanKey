@@ -51,7 +51,7 @@ class _UnlockHistoryScreenState extends State<UnlockHistoryScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: widget.controller,
+        listenable: widget.controller.historyChanges,
         builder: (context, _) {
           final controller = widget.controller;
           final events = controller.unlockEvents;

@@ -73,7 +73,7 @@ class _HealthScreenState extends State<HealthScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: widget.controller,
+        listenable: Listenable.merge([widget.controller.vaultChanges, widget.controller.prefsChanges]),
         builder: (context, _) {
           final r = healthReport(widget.controller.data.items, leakedIds: _leaked);
           final colors = AppColors.of(context);

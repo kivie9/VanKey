@@ -85,7 +85,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return DesktopHome(controller: c);
         }
         final body = ListenableBuilder(
-          listenable: c,
+          listenable: Listenable.merge([c.vaultChanges, c.prefsChanges, c.syncChanges]),
           builder: (context, _) => IndexedStack(
             index: _tab,
             children: [

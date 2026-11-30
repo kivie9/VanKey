@@ -67,7 +67,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
     final c = widget.controller;
     final text = Theme.of(context).textTheme;
     return ListenableBuilder(
-      listenable: c,
+      listenable: Listenable.merge([c.statusChanges, c.syncChanges]),
       builder: (context, _) => AuthShell(children: [
         Text(tr('Kho đang khóa'), style: text.headlineMedium),
         const SizedBox(height: Gap.xl),
