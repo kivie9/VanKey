@@ -114,6 +114,10 @@ The deploy command above creates the tables and then deploys; migrations that we
 - `DELETE /account` `{authKey}` (token required): permanently deletes the account, the vault and all devices. Cannot be undone.
 - The authKey has already been through Argon2id on the device. The server hashes it again with PBKDF2 at 5,000 iterations, to stay within the free plan's CPU limit.
 
+## Daily backup
+
+A Cron Trigger copies accounts and encrypted vaults to the R2 bucket `vankey-backups` every day. Create the bucket and its 30-day expiry rule once with `npm run backup:setup` **before** deploying; this needs R2 turned on in your Cloudflare account. If you do not want backups, delete the `[triggers]` and `[[r2_buckets]]` blocks in `wrangler.toml`. Restore steps: [operations notes](../docs/operations/operations-notes.md), section 2.1.
+
 ## Known limitations
 
 - Per account: at most 5,000 records and 10 MB in total; 256 KB per record. Beyond that, the server returns 413. Each write request carries at most 20 records, to stay within D1's per-request query limit.

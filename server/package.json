@@ -5,7 +5,8 @@
   "type": "module",
   "version": "0.1.0",
   "scripts": {
-    "test": "node --test test/server.test.ts test/d1.test.ts test/vault.test.ts web/test/core.test.ts",
+    "backup:setup": "wrangler r2 bucket create vankey-backups && wrangler r2 bucket lifecycle add vankey-backups expire-30-days d1/ --expire-days 30",
+    "test": "node --test test/backup.test.ts test/server.test.ts test/d1.test.ts test/vault.test.ts web/test/core.test.ts",
     "build:web": "node web/build.mjs",
     "check:web": "tsc -p web",
     "dev:local": "node dev/serve.ts",

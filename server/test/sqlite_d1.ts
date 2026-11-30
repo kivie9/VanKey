@@ -27,6 +27,8 @@ export function sqliteD1(): D1Like {
           return api.runSync();
         },
         runSync() {
+          // D1 trả các dòng của câu SELECT cả khi chạy trong batch.
+          if (/^\s*select/i.test(sql)) return { results: stmt.all(...(params as any[])) as unknown[], meta: { changes: 0 } };
           const r = stmt.run(...(params as any[]));
           return { meta: { changes: Number(r.changes) } };
         },

@@ -3,7 +3,7 @@ import Legal from '../../../layouts/Legal.astro';
 import { en } from '../../../i18n/en';
 ---
 
-<Legal t={en} title="Delete account and data" updated="2026-11-27">
+<Legal t={en} title="Delete account and data" updated="2026-11-30">
   <h2>Delete in the app</h2>
   <ol>
     <li>Open VanKey and go to <strong>Settings → Data → Sync</strong>.</li>
@@ -31,5 +31,5 @@ import { en } from '../../../i18n/en';
   <p>Send an email to <a href="mailto:vankey@onigix.com">vankey@onigix.com</a> with your username. We only process the request once you prove ownership of the account, for example with details of the devices that were signed in. If ownership cannot be verified, we will not delete the account.</p>
 
   <h2>Server backups</h2>
-  <p>The operator may keep scheduled database backups. How long they are kept: 90 days.</p>
+  <p>The server backs up its database every day. Data of a deleted account remains in backups and in the database restore history for up to about 30 days, then it is deleted automatically. If an older backup ever has to be restored, accounts deleted in that period are deleted again.</p>
 </Legal>

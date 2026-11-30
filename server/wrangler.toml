@@ -22,6 +22,15 @@ database_name = "vankey"
 database_id = "a2381b9e-3de8-43e6-8e75-56caa5909430"
 migrations_dir = "migrations"
 
+# Sao lưu hằng ngày: 18:00 UTC (01:00 giờ Việt Nam) Worker ghi một bản D1 vào bucket R2 (src/backup.ts).
+# Tự triển khai: tạo bucket trước bằng `npm run backup:setup`, hoặc xóa hai khối này nếu không dùng R2.
+[triggers]
+crons = ["0 18 * * *"]
+
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "vankey-backups"
+
 # Bí mật KHÔNG đặt ở đây. Dùng:  npx wrangler secret put TOKEN_SECRET   (chuỗi ngẫu nhiên ≥ 32 ký tự)
 # Tùy chọn: npx wrangler secret put REGISTER_CODE   (mã mời ≥ 12 ký tự; đã đặt thì tạo tài khoản phải nhập mã)
 

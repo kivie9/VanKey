@@ -3,7 +3,7 @@ import Legal from '../../../layouts/Legal.astro';
 import { en } from '../../../i18n/en';
 ---
 
-<Legal t={en} title="Privacy policy" updated="2026-11-27">
+<Legal t={en} title="Privacy policy" updated="2026-11-30">
   <p>VanKey is a vault for passwords, keys and 2FA codes. This page explains what data is stored, where, for how long, and how to delete it.</p>
   <p>Operator of the VanKey server: VanKey. Contact: <a href="mailto:vankey@onigix.com">vankey@onigix.com</a>.</p>
 
@@ -35,7 +35,7 @@ import { en } from '../../../i18n/en';
 
   <h2>3. Third parties</h2>
   <ul>
-    <li><strong>Cloudflare:</strong> runs the server (Workers) and its database (D1). Data is processed under Cloudflare's policies.</li>
+    <li><strong>Cloudflare:</strong> runs the server (Workers), its database (D1) and the backup storage (R2). Data is processed under Cloudflare's policies.</li>
     <li><strong>Google:</strong> if you use Google Drive or sign in with Google. Google only receives the encrypted copy.</li>
     <li><strong>Have I Been Pwned:</strong> when you run the leaked-password check, only the first 5 characters of a SHA-1 hash are sent. Your password does not leave the device.</li>
     <li><strong>GitHub:</strong> only when you tap "Check for updates", the app asks GitHub for the latest version.</li>
@@ -45,6 +45,7 @@ import { en } from '../../../i18n/en';
   <ul>
     <li><strong>Vault and account on the server:</strong> until you delete the account.</li>
     <li><strong>Removed or expired device records:</strong> not yet cleaned up automatically. They are deleted with the account, or on request.</li>
+    <li><strong>Server backups:</strong> every day, accounts (username, login-key hash, Terms consent) and the encrypted vaults are backed up to private storage on Cloudflare R2, and each backup is deleted automatically after about 30 days. Backups contain no IP addresses or device sessions. Data of a deleted account remains in older backups until they expire. The D1 database can also be restored to an earlier point in time, up to 30 days back.</li>
     <li><strong>IP and failed-sign-in counters:</strong> cleared automatically when not updated for about 24 hours.</li>
     <li><strong>On your device:</strong> until you delete the vault or uninstall the app.</li>
     <li><strong>Google Drive and folders:</strong> you manage them there. Deleting the server account does not delete these files.</li>

@@ -19,9 +19,32 @@ Never commit `.jks` files, `key.properties`, vault or backup files (`.vkv`, `.vk
 - Worker `vankey`, D1 database `vankey` (see `server/wrangler.toml`).
 - Update: run `npm run db:migrate` **before** `npm run deploy`, because new migrations must exist before the new code runs.
 - Changing `TOKEN_SECRET` invalidates every refresh token. Change it only if you suspect exposure, and warn users in advance.
-- Back up D1 regularly. Use `npx wrangler d1 export vankey --remote --output <file>` (check the syntax with `npx wrangler d1 export --help` first, because the wrangler version may differ). The backup only contains encrypted data, but it is still personal data: store it separately and never put it in git.
+- Backups: see section 2.1.
 - Limit per account: 5,000 records and 10 MB in total, 256 KB per record (`server/src/handler.ts`).
 - Keep an eye on the free-plan quotas in the Cloudflare dashboard.
+
+### 2.1 Backup and restore
+
+A Cron Trigger runs every day at 18:00 UTC (01:00 in Vietnam) and writes `d1/vankey-<time>.json` to the private R2 bucket `vankey-backups` (`server/src/backup.ts`). A lifecycle rule deletes files after 30 days. Set up the bucket once with `npm run backup:setup`; never give it public access.
+
+- **Contents:** `users`, `vault_meta`, `vault_records`. Vaults are encrypted, but the file also holds usernames and login-key hashes, so treat it as sensitive. Device sessions and sign-in counters (which hold IP addresses) are left out: after a restore, every device signs in again.
+- **Check that it works:** open the bucket in the Cloudflare dashboard and look for a file from the last day. Failures appear in the Worker's logs. A backup that stops running is not reported anywhere else.
+- **Limit:** the whole database is serialised in one run. If it grows past the Worker's CPU limit for the plan, the run fails and no file is written.
+- **Same account:** R2 and D1 share one Cloudflare account. Download a copy from time to time and keep it somewhere else.
+
+**Restore into a new, empty database** (run in `server/`; the file name comes from the dashboard):
+
+1. `npx wrangler r2 object get vankey-backups/d1/<file> --remote --file backup.json`
+2. `node dev/restore-backup.ts backup.json restore.sql`
+3. `npx wrangler d1 create vankey-restored`, then put its name and `database_id` in `wrangler.toml`.
+4. `npx wrangler d1 migrations apply vankey-restored --remote`
+5. `npx wrangler d1 execute vankey-restored --remote --file restore.sql`
+6. Delete any account that was deleted after the backup was made, then `npm run deploy`.
+7. Delete `backup.json` and `restore.sql`.
+
+Restore into a database that has the same migrations as the backup. To undo a mistake made recently in the live database, D1 Time Travel is the other option (`npx wrangler d1 time-travel --help`).
+
+Apps that synced after the backup was made are ahead of the restored data. They detect the older server data and upload what they have again.
 
 ## 3. Google Drive
 
