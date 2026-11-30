@@ -54,6 +54,18 @@ final class UnlockHistoryStore {
         }
       });
 
+  /// Lần gửi kế tiếp gửi lại toàn bộ lịch sử đang giữ.
+  Future<void> resendAll(VaultSession session) => _locked(() async {
+        if (session.isClosed) return;
+        await _ensureLoaded(session);
+        _history = _history.resend();
+        try {
+          await _save(session);
+        } on Object {
+          // Chưa ghi được file thì vẫn gửi lại trong lần chạy này.
+        }
+      });
+
   /// Gửi các sự kiện chưa gửi. Lỗi mạng thì ném ra, phần chưa gửi được giữ cho lần sau.
   Future<void> push(VaultSession session, UnlockRemote remote) => _locked(() async {
         if (session.isClosed) return;

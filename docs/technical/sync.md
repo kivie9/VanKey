@@ -58,6 +58,14 @@ Rules:
 - **Snapshots** are encrypted without touching the open session's payload, so a save running at the same time cannot write the wrong data to the vault file.
 - **Clock:** the app feeds every loaded or downloaded version into `HlcClock.observe()`, so a device with a slow clock cannot create an edit that looks older than the version it edited.
 
+**Reconnecting a vault that is already on the device** (`VaultController.connectServer`, used by sign-in again, create the account again, and turning server sync on). When a sync is rejected (401/403 after a token refresh) the app only records it and asks the user: sign in again, create the account again, export a backup, use only this device, or later. It never deletes the vault, creates an account, or uploads on its own. Before anything changes:
+
+- An account that holds a different `vaultId` is refused.
+- An account with no vault gets the upload only after the user confirms the server and username.
+- The account password must open the key slots that will be in effect after the sync: the server's, unless this device has a higher `slotsRev`. Otherwise the app asks for that vault password and changes the account password to it, which signs out other devices. When the server's slots are in effect they must wrap the same vault key, and the device adopts them (also at equal `slotsRev`); the app says so if the recovery key changed.
+- The sync state is kept when the account is the same one as before, so the merge stays three-way. Otherwise the merge starts without a base: a permanently deleted item can reappear until the device holding its tombstone connects.
+- All unlock history held on the device is marked unsent. The server ignores IDs it already has. With more than 500 rows across devices, re-sent old rows can push newer ones out.
+
 The web app is read-only: it keeps the records encrypted in IndexedDB, downloads only changes, and unlocks offline.
 
 ## 5. Unlock history

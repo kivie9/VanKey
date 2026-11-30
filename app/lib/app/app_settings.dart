@@ -47,6 +47,9 @@ final class AppSettings {
   /// Địa chỉ máy chủ như đã lưu: `''` = máy chủ VanKey, `null` = file cũ chưa có khóa này.
   String? serverUrl;
 
+  /// Máy chủ đã từ chối phiên đăng nhập. Được lưu để màn khóa sau khi mở lại app vẫn cảnh báo đúng.
+  bool sessionRejected = false;
+
   /// Đọc từ nội dung file. Hỏng hoặc không phải JSON thì trả về mặc định.
   static AppSettings decode(String text) {
     final s = AppSettings();
@@ -70,6 +73,7 @@ final class AppSettings {
     if (a is int && a >= 0 && a < accentColors.length) accent = a;
     final sc = j[SettingsKey.sync];
     if (sc is Map<String, dynamic>) sync = sc;
+    if (j[SettingsKey.sessionRejected] case final bool b) sessionRejected = b;
     final su = j[SettingsKey.serverUrl];
     if (su is String) serverUrl = su;
     final sn = j[SettingsKey.snooze];
@@ -114,6 +118,7 @@ final class AppSettings {
     SettingsKey.lastType: lastType.name,
     SettingsKey.snooze: {for (final e in snoozed.entries) e.key: e.value.toUtc().toIso8601String()},
     if (sync != null) SettingsKey.sync: sync,
+    if (sessionRejected) SettingsKey.sessionRejected: true,
     // Rỗng = máy chủ VanKey. Luôn ghi để phân biệt với file cài đặt cũ chưa có khóa này.
     SettingsKey.serverUrl: customServerUrl ?? '',
   });

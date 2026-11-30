@@ -253,9 +253,11 @@ final class VaultSession {
   }
 
   /// Nhận các khe khóa từ bản từ xa nếu chúng mới hơn (đã đổi mật khẩu/mã khôi phục ở máy khác).
-  void adoptSlotsFrom(VaultHeader remote) {
+  /// [includeSame]: nhận cả khi cùng phiên bản (hai máy đổi riêng rẽ). Chỉ dùng sau khi đã kiểm tra bản từ xa
+  /// bọc đúng vault key này.
+  void adoptSlotsFrom(VaultHeader remote, {bool includeSame = false}) {
     _ensureOpen();
-    if (remote.slotsRev > _header.slotsRev) {
+    if (remote.slotsRev > _header.slotsRev || (includeSame && remote.slotsRev == _header.slotsRev)) {
       _header = _header.copyWith(slots: remote.slots, unknownSlots: remote.unknownSlots, extra: {..._header.extra, 'slotsRev': remote.slotsRev});
     }
   }

@@ -197,6 +197,7 @@ abstract final class SettingsKey {
   static const snooze = 'snooze';
   static const sync = 'sync';
   static const serverUrl = 'serverUrl';
+  static const sessionRejected = 'sessionRejected';
 }
 
 /// Giá trị ngôn ngữ (lưu trong settings.json).

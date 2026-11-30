@@ -41,12 +41,16 @@ class _UnlockScreenState extends State<UnlockScreen> {
   }
 
   Future<void> _switchAccount(BuildContext context) async {
-    final synced = widget.controller.hasSyncedCopy;
+    final rejected = widget.controller.sessionRejected;
+    // Máy chủ đã từ chối phiên thì không hứa là còn bản ở đâu khác.
+    final synced = !rejected && widget.controller.hasSyncedCopy;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Đổi tài khoản?')),
-        content: Text(synced
+        content: Text(rejected
+            ? tr('Máy chủ không còn chấp nhận phiên đăng nhập này và có thể không còn bản nào của kho. Đổi tài khoản sẽ xóa toàn bộ kho trên máy này. Nếu cần giữ dữ liệu, hãy hủy, mở khóa kho rồi xuất bản sao lưu.')
+            : synced
             ? tr('Kho sẽ được gỡ khỏi máy này để đăng nhập tài khoản khác. Dữ liệu đã đồng bộ vẫn còn; thay đổi chưa kịp đồng bộ sẽ mất.')
             : tr('Kho này chỉ nằm trên máy, chưa đồng bộ tài khoản nào. Đổi tài khoản sẽ làm mất vĩnh viễn mọi dữ liệu trong kho.')),
         actions: [

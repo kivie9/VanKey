@@ -35,52 +35,6 @@ extension VaultCloudflare on VaultController {
     await VaultController._secure.write(VaultController._cfKey, jsonEncode(s.toJson()));
   }
 
-  /// Đăng nhập (hoặc đăng ký) tài khoản máy chủ và bật đồng bộ. Trả về thông báo lỗi, hoặc null nếu thành công.
-  Future<String?> signInCloudflare({
-    required String url,
-    required String username,
-    required String password,
-    required bool register,
-    String registerCode = '',
-  }) async {
-    final base = url.trim();
-    if (!VaultController.isAllowedServerUrl(base)) {
-      return tr('Địa chỉ máy chủ phải bắt đầu bằng https://');
-    }
-    final name = AccountPolicy.normalizeUsername(username);
-    if (name == null) return _badUsername;
-    if (register) {
-      final weak = VaultController.newPasswordError(password);
-      if (weak != null) return weak;
-    }
-    try {
-      final s = register
-          ? await _cfApi.register(
-              base,
-              name,
-              await isoAuthKey(name, password),
-              VaultController._deviceName,
-              registerCode: registerCode.trim(),
-            )
-          : await _cfLogin(base, name, password);
-      await _saveCfSession(s);
-      await _server.remember(base);
-      await _updateSettings(
-        () => _syncTarget = ServerTarget(url: base, username: s.username.isEmpty ? name : s.username),
-      );
-      provider = CloudflareSync(_cfApi, s, onSession: _saveCfSession);
-      syncStatus = SyncStatus.idle;
-      _syncState = const SyncState();
-      _notify();
-      unawaited(syncNow());
-      return null;
-    } on CloudflareApiException catch (e) {
-      return _apiText(e);
-    } on SyncNetworkException catch (e) {
-      return tr('Không kết nối được máy chủ ({p0}).', {'p0': e.message});
-    }
-  }
-
   String get _badUsername => AccountPolicy.usernameError;
 
   /// Đăng nhập máy chủ. Tài khoản tạo trước khi mật khẩu được chuẩn hóa NFKC có thể đang dùng khóa cũ: thử khóa cũ,
@@ -359,6 +313,15 @@ extension VaultCloudflare on VaultController {
       busy = false;
       _notify();
     }
+  }
+
+  /// Máy chủ đã từ chối phiên: bỏ phiên và tắt đồng bộ, giữ nguyên kho trên máy. Không gọi và không đổi gì trên
+  /// máy chủ. Sau đó kho là kho chỉ nằm trên máy: đổi mật khẩu được, và bật đồng bộ lại được từ màn Đồng bộ.
+  Future<void> keepLocalOnly() async {
+    if (!sessionRejected) return;
+    await VaultController._secure.delete(VaultController._cfKey);
+    cfSession = null;
+    await disableSync();
   }
 
   /// Kho này có gắn với nơi đồng bộ (tài khoản máy chủ, Drive, thư mục) hay chỉ nằm trên máy.

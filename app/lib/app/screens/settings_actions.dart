@@ -215,23 +215,6 @@ extension _SettingsActions on SettingsTab {
     );
   }
 
-  Future<void> _save(
-    BuildContext context,
-    String name,
-    Uint8List bytes,
-    String mime,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final uri = await controller.external(
-        () => FilePicker.saveFile(fileName: name, bytes: bytes, mimeType: mime),
-      );
-      messenger.showMessage(uri == null ? tr('Đã hủy') : tr('Đã lưu {p0}', {'p0': name}));
-    } on Object catch (e) {
-      messenger.showMessage(tr('Không lưu được: {p0}', {'p0': e}));
-    }
-  }
-
   Future<void> _export(BuildContext context) async {
     final groups =
         controller.data.items
@@ -299,10 +282,7 @@ extension _SettingsActions on SettingsTab {
     // Bản sao lưu mã hóa theo thời gian không hỏi lại; mọi dạng đọc được thì lần nào cũng hỏi.
     if (!await ensureVerified(context, controller, always: choice != _ExportKind.backup) || !context.mounted) return;
     if (choice == _ExportKind.backup) {
-      final bytes = await controller.backupBytes();
-      if (context.mounted) {
-        await _save(context, Storage.backupFileName, bytes, Storage.backupMime);
-      }
+      await saveBackup(context, controller);
       return;
     }
 
@@ -363,15 +343,17 @@ extension _SettingsActions on SettingsTab {
         if (scope == null || scope.isEmpty || i.group == scope) i,
     ];
     if (choice == _ExportKind.csv) {
-      await _save(
+      await saveExportFile(
         context,
+        controller,
         Storage.csvExportName,
         Uint8List.fromList(utf8.encode(Exporters.csv(items))),
         Storage.csvMime,
       );
     } else {
-      await _save(
+      await saveExportFile(
         context,
+        controller,
         Storage.otpauthExportName,
         Uint8List.fromList(utf8.encode(Exporters.otpauthLines(items))),
         Storage.textMime,
@@ -382,6 +364,7 @@ extension _SettingsActions on SettingsTab {
   /// Đăng xuất: xóa kho trên máy này rồi về màn đăng nhập. Chưa đồng bộ được thì hỏi lại trước khi bỏ.
   Future<void> _signOut(BuildContext context) async {
     if (controller.busy) return;
+    if (controller.sessionRejected) return confirmRejectedSignOut(context, controller);
     final ok = await confirmDialog(
       context,
       title: tr('Đăng xuất?'),
@@ -393,6 +376,8 @@ extension _SettingsActions on SettingsTab {
     );
     if (!ok || !context.mounted) return;
     if (await controller.signOutCloudflare() || !context.mounted) return;
+    // Lần đồng bộ cuối vừa rồi mới phát hiện máy chủ từ chối: cảnh báo đúng mức.
+    if (controller.sessionRejected) return confirmRejectedSignOut(context, controller);
     final force = await confirmDialog(
       context,
       title: tr('Chưa đồng bộ được'),

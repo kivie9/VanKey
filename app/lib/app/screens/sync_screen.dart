@@ -11,6 +11,7 @@ import '../../core/vault/models.dart';
 import '../theme.dart';
 import '../vault_controller.dart';
 import '../widgets/ui.dart';
+import '../widgets/session_rejected.dart';
 import '../widgets/form_layout.dart';
 import '../i18n.dart';
 import '../widgets/common.dart';
@@ -114,6 +115,7 @@ class SyncScreen extends StatelessWidget {
                   ),
                 ]),
               ] else ...[
+                SessionRejectedBanner(controller: controller, padding: const EdgeInsets.only(bottom: Gap.md)),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(Gap.lg),

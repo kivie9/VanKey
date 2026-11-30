@@ -90,6 +90,9 @@ final class UnlockHistory {
   UnlockHistory record(Iterable<UnlockEvent> added) =>
       _of([...events, ...added], {...unsent, for (final e in added) e.id});
 
+  /// Đánh dấu mọi sự kiện đang giữ là chưa gửi (nối với máy chủ có thể không còn lịch sử cũ).
+  UnlockHistory resend() => _of(events, {for (final e in events) e.id});
+
   /// Gộp sự kiện tải từ máy chủ.
   UnlockHistory addRemote(Iterable<UnlockEvent> remote) => _of([...events, ...remote], unsent);
 

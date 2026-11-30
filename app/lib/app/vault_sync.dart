@@ -55,7 +55,11 @@ extension VaultSync on VaultController {
       _driveAuth = null;
       await drive.signOut();
     }
-    await _updateSettings(() => _syncTarget = null);
+    _rejectionPrompted = false;
+    await _updateSettings(() {
+      _syncTarget = null;
+      _settings.sessionRejected = false;
+    });
     _applySyncConfig();
     _syncState = const SyncState();
     conflicts = [];
@@ -121,6 +125,7 @@ extension VaultSync on VaultController {
       await _writeNow();
       await _saveSyncState();
       await _pushUnlockHistory();
+      await _setSessionRejected(false);
       syncStatus = SyncStatus.idle;
     } on SyncNetworkException catch (e) {
       syncStatus = SyncStatus.error;
@@ -131,6 +136,7 @@ extension VaultSync on VaultController {
     } on SyncAuthException catch (e) {
       syncStatus = SyncStatus.error;
       syncError = tr('Cần đăng nhập lại: {p0}', {'p0': e.message});
+      if (p is CloudflareSync && identical(provider, p)) await _setSessionRejected(true);
     } on AuthenticationFailedException {
       syncStatus = SyncStatus.error;
       syncError = tr(

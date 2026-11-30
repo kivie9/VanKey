@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_icons/simple_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -19,6 +18,8 @@ import '../theme.dart';
 import '../update_check.dart';
 import '../widgets/form_layout.dart';
 import '../widgets/reauth.dart';
+import '../widgets/backup_export.dart';
+import '../widgets/session_rejected.dart';
 import 'unlock_history_screen.dart';
 import '../widgets/ui.dart';
 import '../vault_controller.dart';
@@ -335,27 +336,32 @@ class SettingsTab extends StatelessWidget {
   /// bấm vào để đăng nhập lại.
   Widget _accountTile(BuildContext context) {
     final name = controller.accountName;
-    final expired = name != null && controller.cfSession == null;
+    final rejected = controller.sessionRejected;
+    final expired = !rejected && name != null && controller.cfSession == null;
     return ListTile(
       leading: Icon(
-        expired
+        expired || rejected
             ? Icons.cloud_off_outlined
             : (name != null ? Icons.cloud_done_outlined : Icons.phone_android),
       ),
       title: Text(name ?? tr('Chỉ lưu trên máy này')),
       subtitle: Text(
-        expired ? tr('Cần đăng nhập lại vào máy chủ.') : controller.syncLabel,
+        rejected
+            ? tr('Máy chủ từ chối phiên. Bấm để xem lựa chọn.')
+            : (expired ? tr('Cần đăng nhập lại vào máy chủ.') : controller.syncLabel),
       ),
       trailing: const Icon(Icons.chevron_right),
-      onTap: () => pushPage(
-        context,
-        expired
-            ? CloudflareLoginScreen(
-                controller: controller,
-                initialUsername: name,
-              )
-            : SyncScreen(controller: controller),
-      ),
+      onTap: () => rejected
+          ? showSessionRejectedDialog(context, controller)
+          : pushPage(
+              context,
+              expired
+                  ? CloudflareLoginScreen(
+                      controller: controller,
+                      initialUsername: name,
+                    )
+                  : SyncScreen(controller: controller),
+            ),
     );
   }
 

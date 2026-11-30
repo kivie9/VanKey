@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vankey/app/vault_controller.dart';
+import 'package:vankey/core/sync/cloudflare_sync.dart';
 import 'package:vankey/core/vault/models.dart';
 
 import '../helpers/node_server.dart';
@@ -11,6 +12,18 @@ import '../helpers/node_server.dart';
 const _username = 'test.user';
 const _vaultPass = 'mật-khẩu-của-kho-123';
 const _accountPass = 'mật-khẩu-tài-khoản-456';
+
+/// Dựng tài khoản kiểu cũ, mật khẩu tài khoản khác mật khẩu kho: app không còn tạo được trạng thái này, nên đăng ký
+/// bằng một mật khẩu rồi đổi riêng khóa đăng nhập trên máy chủ.
+Future<void> _registerWithSeparatePassword(VaultController c, String url) async {
+  expect(await c.connectServer(url: url, username: _username, password: _vaultPass, register: true, uploadConfirmed: true), isA<ConnectDone>());
+  final api = CloudflareApi();
+  addTearDown(api.close);
+  await CloudflareSync(api, c.cfSession!).changeAuthKey(
+    await CloudflareApi.deriveAuthKey(_username, _vaultPass),
+    await CloudflareApi.deriveAuthKey(_username, _accountPass),
+  );
+}
 
 Future<VaultController> _device(Directory root, String name) async {
   final dir = Directory('${root.path}${Platform.pathSeparator}$name')..createSync(recursive: true);
@@ -49,10 +62,10 @@ Future<void> main() async {
     a.upsert(Item.create(type: ItemType.totp, title: 'Gmail 2FA', clock: a.clock, totp: const TotpParams(secret: 'JBSWY3DPEHPK3PXP')));
 
     // Địa chỉ http ra Internet bị từ chối; sai mật khẩu báo lỗi dễ hiểu.
-    expect(await a.signInCloudflare(url: 'http://vankey.example.com', username: _username, password: _accountPass, register: true), isNotNull);
-    expect(await a.signInCloudflare(url: server.url, username: 'a', password: _accountPass, register: true), contains(''), reason: 'tên đăng nhập sai quy tắc bị từ chối');
+    expect(await a.connectServer(url: 'http://vankey.example.com', username: _username, password: _vaultPass, register: true), isA<ConnectFailed>());
+    expect(await a.connectServer(url: server.url, username: 'a', password: _vaultPass, register: true), isA<ConnectFailed>(), reason: 'tên đăng nhập sai quy tắc bị từ chối');
 
-    expect(await a.signInCloudflare(url: server.url, username: _username, password: _accountPass, register: true), isNull);
+    await _registerWithSeparatePassword(a, server.url);
     await _until(() => a.syncStatus == SyncStatus.idle && a.lastSync != null, what: 'A đồng bộ lần đầu');
     expect(a.syncError, isNull);
     expect(a.syncLabel, contains(_username));
@@ -165,7 +178,7 @@ Future<void> main() async {
     final a = await _device(tmp, 'a');
     await a.createVault(_vaultPass);
     a.confirmRecoverySaved();
-    expect(await a.signInCloudflare(url: server.url, username: _username, password: _accountPass, register: true), isNull);
+    await _registerWithSeparatePassword(a, server.url);
     await _until(() => a.syncStatus == SyncStatus.idle && a.lastSync != null, what: 'A đồng bộ lần đầu');
 
     final b = await _device(tmp, 'b');

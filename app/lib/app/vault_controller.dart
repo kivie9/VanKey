@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/crypto/csprng.dart';
 import '../core/crypto/kdf.dart';
+import '../core/crypto/keyslot.dart' show KeySlotType;
 import '../core/crypto/recovery_key.dart';
 import '../core/errors.dart';
 import '../core/sync/cloudflare_sync.dart';
@@ -26,6 +27,7 @@ import 'google_drive_auth.dart';
 import '../core/vault/hlc.dart';
 import '../core/vault/models.dart';
 import '../core/vault/vault_session.dart';
+import '../core/vault/vault_file.dart' show VaultHeader;
 import '../core/vault/unlock_log.dart';
 import '../core/sync/unlock_remote.dart';
 import 'app_settings.dart';
@@ -47,6 +49,7 @@ export 'app_settings.dart' show GroupBy, SortBy;
 part 'vault_unlock_history.dart';
 part 'vault_biometric.dart';
 part 'vault_cloudflare.dart';
+part 'vault_reconnect.dart';
 part 'vault_drive.dart';
 part 'vault_sync.dart';
 part 'vault_editing.dart';
@@ -181,6 +184,24 @@ class VaultController extends ChangeNotifier {
     if (s != null) return s.username;
     final t = _syncTarget;
     return t is ServerTarget ? t.username : null;
+  }
+
+  /// Máy chủ không còn chấp nhận phiên này: phiên hết hạn, thiết bị bị gỡ hoặc tài khoản không còn (máy chủ không cho
+  /// phân biệt). App không tự làm gì với kho; người dùng chọn cách xử lý.
+  bool get sessionRejected => _settings.sessionRejected && _syncTarget is ServerTarget;
+
+  bool _rejectionPrompted = false;
+
+  /// `true` đúng một lần cho mỗi lần phát hiện (mỗi lần chạy app): giao diện tự mở hộp thoại lựa chọn.
+  bool takeSessionRejectedPrompt() {
+    if (_rejectionPrompted || !sessionRejected || phase != Phase.unlocked) return false;
+    return _rejectionPrompted = true;
+  }
+
+  Future<void> _setSessionRejected(bool value) async {
+    if (_settings.sessionRejected == value) return;
+    if (!value) _rejectionPrompted = false;
+    await _updateSettings(() => _settings.sessionRejected = value);
   }
 
   /// Lưu lựa chọn máy chủ. [selfHostUrl] null = máy chủ VanKey. Địa chỉ không hợp lệ thì không đổi gì.
@@ -387,6 +408,7 @@ class VaultController extends ChangeNotifier {
           return tr('Máy chủ chưa đổi được mật khẩu: {p0}', {'p0': e.message});
         }
       } on SyncAuthException catch (e) {
+        await _setSessionRejected(true);
         return tr('Máy chủ chưa đổi được mật khẩu: {p0}', {'p0': e.message});
       } on SyncNetworkException catch (e) {
         return tr(
@@ -845,6 +867,15 @@ class VaultController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Chỉ dùng trong test giao diện: giả như máy chủ vừa từ chối phiên của tài khoản [username].
+  @visibleForTesting
+  void debugRejectSession(String username) {
+    _syncTarget = ServerTarget(username: username);
+    _settings.sessionRejected = true;
+    syncStatus = SyncStatus.error;
+    notifyListeners();
+  }
+
   /// Ghi kho, lần lượt từng lần một. Người gọi nhận lỗi của chính lần ghi này; lần ghi hỏng không chặn các lần sau
   /// (nối thẳng vào một Future đã lỗi thì mọi lần sau đều bị bỏ qua cho tới khi mở lại app).
   Future<void> _writeNow() {
@@ -919,6 +950,7 @@ class VaultController extends ChangeNotifier {
       syncError,
       lastSync,
       cfSession,
+      sessionRejected,
       _settings.sync,
       _server.customUrl,
       _server.inviteCode,

@@ -21,11 +21,15 @@ class CloudflareLoginScreen extends StatefulWidget {
     this.join = false,
     this.initialUrl,
     this.initialUsername,
+    this.initialRegister = false,
   });
   final VaultController controller;
   final bool join;
   final String? initialUrl;
   final String? initialUsername;
+
+  /// Mở sẵn ở chế độ tạo tài khoản (tạo lại tài khoản cho kho đang có).
+  final bool initialRegister;
 
   @override
   State<CloudflareLoginScreen> createState() => _CloudflareLoginScreenState();
@@ -52,6 +56,7 @@ class _CloudflareLoginScreenState extends State<CloudflareLoginScreen> {
       _registerCode.text = widget.controller.serverInviteCode;
     }
     _user.text = widget.initialUsername ?? '';
+    _register = widget.initialRegister;
   }
 
   @override
@@ -79,34 +84,133 @@ class _CloudflareLoginScreenState extends State<CloudflareLoginScreen> {
       _error = null;
     });
     final c = widget.controller;
-    final String? err;
     if (widget.join) {
-      err = await c.joinFromCloud(
+      final err = await c.joinFromCloud(
         url: _url.text,
         username: _user.text,
         accountPassword: _password.text,
         vaultPassphrase: _useRecovery ? null : _vault.text,
         recoveryKey: _useRecovery ? _vault.text : null,
       );
-    } else {
-      err = await c.signInCloudflare(
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = err;
+      });
+      // Controller đã chuyển sang màn chính, màn này tự bị thay thế.
+      if (err == null && Navigator.of(context).canPop()) {
+        Navigator.of(context).popUntil((r) => r.isFirst);
+      }
+      return;
+    }
+    await _connect();
+  }
+
+  /// Nối kho trên máy với tài khoản, hỏi thêm người dùng khi cần cho tới khi xong hoặc bị hủy.
+  Future<void> _connect() async {
+    var uploadConfirmed = false;
+    String? vaultPassword;
+    while (true) {
+      final result = await widget.controller.connectServer(
         url: _url.text,
         username: _user.text,
         password: _password.text,
         register: _register,
         registerCode: _registerCode.text,
+        uploadConfirmed: uploadConfirmed,
+        vaultPassword: vaultPassword,
       );
+      if (!mounted) return;
+      switch (result) {
+        case ConnectNeedsUploadConfirm():
+          uploadConfirmed = await _confirmUpload();
+          if (!uploadConfirmed || !mounted) return _stop();
+        case ConnectNeedsVaultPassword(:final onServer):
+          vaultPassword = await _askVaultPassword(onServer);
+          if (vaultPassword == null || !mounted) return _stop();
+        case ConnectFailed(:final message):
+          return _stop(message);
+        case ConnectDone():
+          // Điều người dùng cần biết để còn mở được kho thì dùng hộp thoại, không để trôi theo thanh thông báo.
+          final notes = [
+            if (result.passwordChanged) tr('Từ giờ mở kho trên máy này bằng mật khẩu bạn vừa nhập.'),
+            if (result.recoveryChanged)
+              tr('Mã khôi phục của kho đã đổi theo máy chủ. Nếu bạn từng tạo mã mới trên máy này, mã đó không còn dùng được: hãy tạo mã khôi phục mới trong Cài đặt.'),
+          ];
+          if (notes.isNotEmpty) await _showConnected(notes.join('\n\n'));
+          if (!mounted) return;
+          final messenger = ScaffoldMessenger.of(context);
+          Navigator.of(context).pop();
+          messenger.showMessage(result.syncError ?? tr('Đã kết nối'));
+          return;
+      }
     }
+  }
+
+  void _stop([String? error]) {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _error = err;
+      _error = error;
     });
-    if (err == null && !widget.join) Navigator.of(context).pop();
-    // Với join: controller đã chuyển sang màn chính, màn này tự bị thay thế.
-    if (err == null && widget.join && Navigator.of(context).canPop()) {
-      Navigator.of(context).popUntil((r) => r.isFirst);
-    }
+  }
+
+  Future<void> _showConnected(String message) => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      title: Text(tr('Đã kết nối')),
+      scrollable: true,
+      content: Text(message),
+      actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Đã hiểu')))],
+    ),
+  );
+
+  Future<bool> _confirmUpload() => confirmDialog(
+    context,
+    title: tr('Tải kho trên máy này lên?'),
+    message: tr(
+      'Kho trên máy này sẽ được tải lên {p0}, tài khoản {p1}. Hãy kiểm tra đúng máy chủ và tên đăng nhập. Nếu bạn dùng nhiều máy, nên làm ở máy có dữ liệu và mật khẩu mới nhất. Mục đã xóa mà máy này chưa biết có thể xuất hiện lại.',
+      {'p0': _url.text.trim(), 'p1': AccountPolicy.normalizeUsername(_user.text) ?? _user.text},
+    ),
+    confirmLabel: tr('Tải lên'),
+  );
+
+  Future<String?> _askVaultPassword(bool onServer) async {
+    final text = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Hai mật khẩu đang khác nhau')),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              onServer
+                  ? tr('Kho trên máy chủ đang dùng mật khẩu khác mật khẩu tài khoản. Nhập mật khẩu của kho đó. Mật khẩu tài khoản sẽ đổi theo, và các thiết bị khác phải đăng nhập lại.')
+                  : tr('Kho trên máy này đang dùng mật khẩu khác mật khẩu tài khoản. Nhập mật khẩu mở kho trên máy này. Mật khẩu tài khoản sẽ đổi theo, và các thiết bị khác phải đăng nhập lại.'),
+            ),
+            const SizedBox(height: Gap.md),
+            TextField(
+              controller: text,
+              obscureText: true,
+              autofocus: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(labelText: tr('Mật khẩu kho')),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, text.text), child: Text(tr('Đổi mật khẩu tài khoản'))),
+        ],
+      ),
+    );
+    // Không dispose ngay: hộp thoại còn đang chạy hiệu ứng đóng.
+    return (value == null || value.isEmpty) ? null : value;
   }
 
   Widget _field(
@@ -180,6 +284,7 @@ class _CloudflareLoginScreenState extends State<CloudflareLoginScreen> {
               })
             : tr('Mật khẩu tài khoản'),
         secret: true,
+        helper: _register && !widget.join ? tr('Dùng mật khẩu đang mở kho trên máy này.') : null,
       ),
       if (_register && !widget.join)
         Padding(

@@ -30,7 +30,7 @@ Future<void> main() async {
     await c.init(dir: tmp);
     await c.createVault(_pass);
     c.confirmRecoverySaved();
-    expect(await c.signInCloudflare(url: server.url, username: 'signout.user', password: _pass, register: true), isNull);
+    expect(await c.connectServer(url: server.url, username: 'signout.user', password: _pass, register: true, uploadConfirmed: true), isA<ConnectDone>());
     await _until(() => c.lastSync != null && c.syncStatus == SyncStatus.idle);
 
     // Sửa rồi đăng xuất ngay, trước khi đồng bộ hẹn giờ kịp chạy.

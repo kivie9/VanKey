@@ -38,6 +38,12 @@ Chỉ tải từ [bản phát hành mới nhất trên GitHub](https://github.co
 - Khi hai máy sửa cùng một mục, app hiện màn xung đột để bạn chọn bản giữ lại.
 - Mất điện thoại: trên máy còn lại vào **Cài đặt → Dữ liệu → Đồng bộ → Thiết bị đã đăng nhập** và gỡ máy bị mất. Sau đó đổi mật khẩu kho nếu nghi bị lộ.
 
+- **Máy chủ từ chối phiên đăng nhập** (phiên hết hạn, máy bị gỡ, hoặc tài khoản không còn): kho trên máy vẫn còn, app hiện thông báo để bạn chọn.
+  - **Đăng nhập lại:** tài khoản còn thì nối lại và đồng bộ tiếp.
+  - **Tạo lại tài khoản:** dùng đúng mật khẩu đang mở kho; app hỏi lại máy chủ và tên đăng nhập trước khi tải kho lên. Dùng nhiều máy thì làm trước ở máy có dữ liệu và mật khẩu mới nhất, rồi đăng nhập lại ở các máy còn lại. Mục đã xóa vĩnh viễn có thể hiện lại cho tới khi máy đã biết lệnh xóa nối lại.
+  - **Xuất bản sao lưu** hoặc **Chỉ dùng trên máy này:** không tải gì lên.
+  - Đừng **Đăng xuất** khi chưa có bản sao lưu: đăng xuất xóa kho trên máy.
+
 ## 5. Mở khóa và bảo vệ
 
 - Mở bằng vân tay hoặc Windows Hello chỉ là lối vào nhanh. Vẫn cần mật khẩu kho khi đổi vân tay trên máy.

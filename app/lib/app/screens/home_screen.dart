@@ -21,6 +21,7 @@ import 'tools_tab.dart';
 import '../i18n.dart';
 import '../item_list.dart';
 import '../widgets/speed_dial.dart';
+import '../widgets/session_rejected.dart';
 import 'desktop_home.dart';
 import 'unlock_history_screen.dart';
 import '../constants.dart';
@@ -40,7 +41,26 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _warnFailedAttempts());
+    widget.controller.syncChanges.addListener(_promptIfRejected);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _warnFailedAttempts();
+      _promptIfRejected();
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.controller.syncChanges.removeListener(_promptIfRejected);
+    super.dispose();
+  }
+
+  /// Máy chủ từ chối phiên: tự mở hộp thoại lựa chọn một lần; sau đó còn dải nhắc để mở lại.
+  void _promptIfRejected() {
+    if (!mounted || !widget.controller.takeSessionRejectedPrompt()) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showSessionRejectedDialog(context, widget.controller);
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// Vừa mở khóa mà trước đó có lần nhập sai thì báo cho người dùng.
@@ -140,7 +160,14 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           body: Stack(
             children: [
-              SafeArea(child: body),
+              SafeArea(
+                child: Column(
+                  children: [
+                    SessionRejectedBanner(controller: c),
+                    Expanded(child: body),
+                  ],
+                ),
+              ),
               if (_dialOpen && _tab != 2) _scrim(),
             ],
           ),

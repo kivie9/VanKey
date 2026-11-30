@@ -18,6 +18,7 @@ import '../constants.dart';
 import '../theme.dart';
 import '../vault_controller.dart';
 import '../widgets/common.dart';
+import '../widgets/session_rejected.dart';
 import '../widgets/speed_dial.dart';
 import '../widgets/tag_badge.dart';
 import '../widgets/ui.dart';
@@ -170,6 +171,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                 children: [
                   _TopBar(controller: _c),
                   const Divider(),
+                  SessionRejectedBanner(controller: _c),
                   Expanded(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
