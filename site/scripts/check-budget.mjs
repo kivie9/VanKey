@@ -1,4 +1,4 @@
-// Đo ngân sách trong PLAN.md trên bản đã build (gzip). Chạy sau `npm run build`:  npm run budget
+// Đo ngân sách trong README.md trên bản đã build (gzip). Chạy sau `npm run build`:  npm run budget
 import { readdir, readFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';

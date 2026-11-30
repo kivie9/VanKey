@@ -6,13 +6,13 @@
 
 1. **Mật khẩu kho và mã khôi phục là hai thứ duy nhất mở được kho.** Không ai lấy lại được, kể cả nhà phát triển. Mất cả hai là mất dữ liệu.
 2. **Lưu mã khôi phục ngoài điện thoại.** Lúc tạo kho app chỉ hiện mã một lần. Chép mã rồi cất vào sổ khôi phục (xem [recovery-sheet.md](recovery-sheet.md)), không lưu trong ảnh chụp hay ghi chú trên máy.
-3. **Sao lưu mã hóa định kỳ.** Cài đặt → Dữ liệu → Xuất và sao lưu → Sao lưu mã hóa. File này chỉ mở lại được bằng mật khẩu hoặc mã khôi phục.
+3. **Sao lưu mã hóa định kỳ.** Cài đặt → Dữ liệu → Xuất và sao lưu → Sao lưu mã hóa. File này được mã hóa bằng mật khẩu kho và mã khôi phục. Cách khôi phục: **Cài đặt → Dữ liệu → Nhập dữ liệu → Chọn file**, chọn file `.vkv`, rồi nhập mật khẩu kho hoặc mã khôi phục **của lúc tạo file**. App chỉ thêm vào kho đang dùng, không sửa hay xóa mục nào: mục đang thiếu được thêm lại, mục trong thùng rác được đưa ra, mục khác nội dung được thêm thành bản riêng.
 
 ## 2. Tạo kho lần đầu
 
-1. Mở VanKey, chọn cách dùng: máy chủ VanKey, Google Drive, hoặc chỉ trên máy này.
-2. Đặt mật khẩu kho. Chọn một mật khẩu dài, nhớ được, và không dùng ở nơi khác.
-3. Chép mã khôi phục hiện ra. Đánh dấu ô "Tôi đã lưu mã khôi phục" rồi bấm **Bắt đầu dùng** (nút chỉ bật sau khi đánh dấu).
+1. Mở VanKey, chọn tạo tài khoản trên máy chủ VanKey (hoặc đổi sang máy chủ riêng của bạn). Đã có tài khoản thì chọn đăng nhập.
+2. Đặt tên đăng nhập và mật khẩu. Một mật khẩu dùng cho cả tài khoản và kho, nên chọn mật khẩu dài, nhớ được, và không dùng ở nơi khác.
+3. Chép mã khôi phục hiện ra. Đánh dấu ô "Tôi đã lưu mã khôi phục ở nơi an toàn" rồi bấm **Bắt đầu dùng** (nút chỉ bật sau khi đánh dấu).
 4. Ghi mã vào sổ khôi phục và cất sổ ở nơi an toàn.
 
 ## 3. Chuyển từ Google Authenticator
@@ -24,14 +24,15 @@
 
 ## 4. Đồng bộ giữa các máy
 
-- Bật trong **Cài đặt → Dữ liệu → Đồng bộ**. Chọn máy chủ VanKey, Google Drive hoặc một thư mục.
-- Máy mới: đăng nhập vào máy chủ hoặc chọn đúng Google Drive/thư mục, rồi nhập mật khẩu kho.
+- Đã đăng nhập máy chủ thì app tự đồng bộ. Xem trạng thái ở **Cài đặt → Dữ liệu → Đồng bộ**.
+- Máy mới: đăng nhập bằng cùng tên đăng nhập và mật khẩu, app tải kho về.
 - Khi hai máy sửa cùng một mục, app hiện màn xung đột để bạn chọn bản giữ lại.
 - Mất điện thoại: trên máy còn lại vào **Cài đặt → Dữ liệu → Đồng bộ → Thiết bị đã đăng nhập** và gỡ máy bị mất. Sau đó đổi mật khẩu kho nếu nghi bị lộ.
 
 ## 5. Mở khóa và bảo vệ
 
 - Mở bằng vân tay hoặc Windows Hello chỉ là lối vào nhanh. Vẫn cần mật khẩu kho khi đổi vân tay trên máy.
+- Trước một số thao tác nhạy cảm, app hỏi lại mật khẩu hoặc sinh trắc nếu bạn đã xác thực quá 2 phút trước.
 - Bật **tự khóa** (mặc định 5 phút). Không để kho mở khi đưa máy cho người khác.
 - Quên mật khẩu kho: ở màn mở khóa bấm **Quên mật khẩu? Dùng mã khôi phục**, nhập mã, rồi đặt mật khẩu mới và **tạo mã khôi phục mới**. Mã cũ không dùng lại được.
 
@@ -46,9 +47,9 @@
 
 ## 7. Lịch nên làm
 
-- **Mỗi 3 tháng:** thử mở kho bằng mã khôi phục hoặc file sao lưu, ghi ngày vào sổ khôi phục.
+- **Mỗi 3 tháng:** thử mở kho bằng mã khôi phục, ghi ngày vào sổ khôi phục.
 - **Mỗi lần đổi mật khẩu kho:** cập nhật sổ khôi phục.
-- **Trước khi xóa app hoặc đổi máy:** xuất sao lưu mã hóa và kiểm tra file mở được.
+- **Trước khi xóa app hoặc đổi máy:** đảm bảo kho đã đồng bộ lên máy chủ và đăng nhập thử được trên máy khác.
 
 ## 8. Những điều app không làm
 

@@ -1,6 +1,6 @@
-# Threat Model — draft v0.1
+# Threat Model
 
-> Status: **DRAFT**, written before the code existed, as a yardstick for security decisions. Must be reviewed after M3 (device security) and before release.
+> What VanKey protects against and what it does not. **Not independently reviewed.**
 
 ---
 
@@ -24,8 +24,8 @@
 | A2 | **Storage compromised** (Google Drive, Cloudflare D1, database leak) | Yes | Only encrypted blobs are stored; no keys on the server |
 | A3 | **Server or Google administrators read the data** | Yes | As A2 (zero-knowledge) |
 | A4 | **Your Google account or login is taken over** | Partly | The attacker gets the encrypted blob but cannot decrypt it. They can **delete or corrupt** the blob; each device keeps a full copy, which reduces the loss |
-| A5 | **Offline guessing of the passphrase** (with the vault file) | Depends on the passphrase | Argon2id makes mass guessing hard. **A weak passphrase can still be guessed.** The app must measure strength when it is set |
-| A6 | **Phone or laptop lost (locked)** | Yes | Screen lock + app lock; key stored in Keystore/Credential Manager; biometrics |
+| A5 | **Offline guessing of the passphrase** (with the vault file) | Depends on the passphrase | Argon2id makes mass guessing hard. **A weak passphrase can still be guessed.** The app rejects new passwords that are too short or too easy to guess |
+| A6 | **Phone or laptop lost (locked)** | Yes | Screen lock + app lock; with biometric unlock, the vault key is protected by a hardware-bound key |
 | A7 | **Device taken while unlocked** | Limited | Auto-lock after N minutes; keys removed from RAM on lock. Cannot stop someone holding an unlocked device |
 | A8 | **Shoulder surfing, screenshots, screen recording** | Partly | `FLAG_SECURE` (Android), hide when switching apps, passwords hidden by default |
 | A9 | **Clipboard read by another app** | Reduced | Cleared automatically after 30 seconds; marked sensitive (Android) |
@@ -41,7 +41,7 @@
 
 - **Devices already infected with malware, keyloggers, screen recorders, or deliberately rooted/jailbroken devices.** High-privilege malware can read memory while the vault is open.
 - **An attacker holding an unlocked device who understands the app.**
-- **Legal compulsion or coercion of the user** (see 5).
+- **Legal compulsion or coercion of the user.**
 - **Hardware side-channel attacks** (power, heat measurements, etc.).
 - **Weak passphrases or passphrases reused elsewhere.**
 
@@ -52,45 +52,33 @@
 1. **Zero-knowledge:** the passphrase, recovery key, vault key or plaintext never leave the device.
 2. **Integrity:** changing any byte of the vault file makes decryption fail; wrong data is never returned.
 3. **No downgrade:** weaker KDF parameters than the minimum are rejected; an older file version cannot overwrite a newer vault.
-4. **Separate login from keys:** signing in with Google or email only says who you are; it is not enough to decrypt.
-5. **Device revocation:** removing a device from the account stops it from downloading or uploading on the server. (It cannot delete data already downloaded to that device; see 6.)
+4. **Separate login from keys:** what the server uses to sign you in, or a Google sign-in for Drive, is not enough to decrypt.
+5. **Device revocation:** removing a device from the account stops it from downloading or uploading on the server. (It cannot delete data already downloaded to that device; see section 5.)
 
 ---
 
 ## 5. Assumptions and limitations to state plainly to users
 
 - Forgetting both the passphrase and the recovery key = **permanent data loss**.
-- Removing a device does **not** revoke copies of data already on that device. If you suspect a device was exposed, changing the vault passphrase and rotating the vault key is required, then change the passwords of important services.
-- Metadata that is visible: file size (padded to multiples of 4 KiB), update time, number of devices, IP addresses used to connect to the server.
+- Removing a device does **not** revoke copies of data already on that device. If you suspect a device was exposed, change the vault password, then change the passwords and 2FA keys of important services. Changing the password does not change the vault key, and the app cannot rotate it yet.
+- Metadata that is visible: size (a `.vkv` file is padded to multiples of 4 KiB; server records to 512 bytes), number of server records and when each changes, number of devices, IP addresses used to connect to the server.
 - Google Drive or Cloudflare may **delete or fail to return** your files. Each device keeps a full copy, and encrypted export is available to reduce the risk.
 
 ---
 
-## 5b. Attack surface by component
+## 6. Attack surface by component
 
 | Component | Main risk | Mitigation |
 |---|---|---|
 | App (Dart) | Data still in RAM after locking; the GC cannot erase it immediately | Erase/overwrite key buffers on lock; keep plaintext lifetime as short as possible (**known limit**: Dart does not guarantee complete erasure) |
 | Web app (`server/web`, read-only) | Malicious code served by a compromised server; browser extensions read the page; keys left in browser memory; the browser deletes stored data | Read-only (never uploads a vault); Argon2id in a Web Worker; vault key in memory while open; reloading keeps it for that tab only (encrypted in sessionStorage with a non-extractable AES key in IndexedDB, which a copy of the whole browser profile could still use while the session lasts); locks on tab close, after 15 minutes idle or with the Lock button; showing or copying a secret field asks for the password again after 2 minutes (protects an unattended open screen, not against malware); IndexedDB holds only the encrypted vault and a refresh token sealed with a key derived from the vault key; clipboard cleared after 30 seconds when the page has focus; only http(s) links are opened. Extensions with page access are out of scope (like malware) |
-| Local storage | Files read directly | Files are always encrypted; device key in Keystore/Credential Manager |
+| Local storage | Files read directly | Files are always encrypted |
 | Drive sync | OAuth token stolen | Token stored in the OS secure store; minimum scope `drive.appdata` |
 | Cloudflare server | Sign-in attacks, spam, filling storage slots; per-item sync reveals the number of records, their padded sizes and which one changes when; a malicious server can hide a change or replay an old copy of a record (it still cannot read, alter or swap records) | Records padded to 512 bytes; AAD binds each record to its vault, ID and key epoch; deletions are encrypted like any other record; a lower revision than already seen is ignored; a missing record is never treated as a deletion; per-account storage quota; rate limits per IP and per account, limits on number of accounts, registrations per IP and devices, optional invite code, two-layer password hashing, refresh tokens stored hashed and revocable |
 | Import/export | Unencrypted CSV/JSON files left on disk | Clear warnings, passphrase required, reminder to delete the file after use |
 | Breach check (HIBP) | Sending passwords out | Only the **first 5 characters of the SHA-1 hash** are sent (k-anonymity); the password is never sent |
 | Notifications | Secrets shown on the lock screen | Only service name and due date are shown |
-| App updates | Replaced installer | Signed releases; distribution through controlled channels |
-
----
-
-## 6. Action items (linked to docs/project/TASKS.md)
-
-- [ ] Vault format specification and test vectors (`vault-format.md`, M1)
-- [ ] Measure passphrase strength when set; reject passphrases that are too weak (M2/M3)
-- [ ] Slow down after many wrong attempts (M3)
-- [ ] Sensitive data is not logged; logs are reviewed before release (M3)
-- [ ] Notifications contain no secrets (M6)
-- [ ] Rehearse recovery and lost-device scenarios (M7)
-- [ ] Have a qualified expert review the specification and cryptographic parts before real use (M7)
+| App updates | Replaced installer | Official downloads only from the VanKey website and GitHub repository. The Windows installer is not code-signed yet |
 
 ---
 
@@ -99,4 +87,4 @@
 - A browser extension or Autofill is added (new surface: malicious websites, fake apps).
 - Sharing between users or emergency access is added (the key model changes significantly).
 - Server push is added (more metadata disclosed through Google FCM / Microsoft WNS).
-- Registration is opened to many users (more abuse, more storage responsibility).
+- The server gets many more users (more abuse, more storage responsibility).

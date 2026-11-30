@@ -11,8 +11,8 @@ Include: steps to reproduce, the app or server version, and the impact you obser
 
 ## Scope
 
-- The VanKey app (`app/`), the server (`server/`), and the vault format (`docs/technical/vault-format.md`).
-- No independent audit has been done yet. Known gaps are listed in the [Security](https://github.com/kivie9/VanKey/blob/main/docs/project/STATUS.md) section and in `docs/project/STATUS.md`.
+- The VanKey app (`app/`), the server (`server/`), and the formats (`docs/technical/vault-format.md`, `docs/technical/sync.md`).
+- No independent audit has been done yet. Known gaps are listed in [project/STATUS.md](project/STATUS.md).
 
 ## Response time
 

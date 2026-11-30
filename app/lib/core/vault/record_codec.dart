@@ -7,7 +7,7 @@ import '../crypto/kdf.dart';
 import '../errors.dart';
 import 'models.dart';
 
-/// Mã hóa **một bản ghi** của đồng bộ theo từng mục (`docs/technical/sync-v2.md` mục 4).
+/// Mã hóa **một bản ghi** của đồng bộ theo từng mục (`docs/technical/sync.md` mục 2).
 ///
 /// Bản mã: `nonce(24) || bản mã || tag(16)`. Khóa dẫn xuất riêng từ vault key. AAD gắn bản ghi vào đúng kho,
 /// đúng id và đúng đời khóa, nên máy chủ không tráo được nội dung giữa hai dòng hay hai kho.

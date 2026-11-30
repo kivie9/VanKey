@@ -1,4 +1,4 @@
-// Bản ghi của đồng bộ theo từng mục (`docs/technical/sync-v2.md` mục 4). Khớp `app/lib/core/vault/record_codec.dart`.
+// Bản ghi của đồng bộ theo từng mục (`docs/technical/sync.md` mục 2). Khớp `app/lib/core/vault/record_codec.dart`.
 import { buf, fromUtf8, randomBytes, utf8, wipe } from './bytes.ts';
 import { AEAD_NONCE, AEAD_TAG, aeadOpen, aeadSeal, hkdfSha256 } from './crypto.ts';
 import { VaultError } from './errors.ts';

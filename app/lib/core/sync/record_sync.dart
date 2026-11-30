@@ -74,7 +74,7 @@ abstract interface class RecordStore implements SyncBackend {
   Future<List<RecordResult>> push(int keyEpoch, List<RecordChange> changes);
 }
 
-/// Đồng bộ theo từng mục (`docs/technical/sync-v2.md`): tải phần đổi → ghép lên bản gốc → [mergeVaults] →
+/// Đồng bộ theo từng mục (`docs/technical/sync.md`): tải phần đổi → ghép lên bản gốc → [mergeVaults] →
 /// chỉ gửi những dòng khác với máy chủ, lặp lại nếu có máy khác ghi chen.
 ///
 /// Trạng thái [SyncState]: `baseBytes` là ảnh chụp (đã mã hóa) của **dữ liệu trên máy chủ** mà ta biết, `revs` là

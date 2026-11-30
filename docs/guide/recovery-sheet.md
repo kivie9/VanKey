@@ -23,10 +23,8 @@ Mất **cả** mật khẩu kho **và** mã khôi phục thì không ai mở l�
 
 | Mục | Ghi vào đây |
 |---|---|
-| Có dùng máy chủ VanKey không? Địa chỉ máy chủ | ☐ Có  ☐ Không   ______________________________ |
+| Địa chỉ máy chủ (VanKey hoặc máy chủ riêng) | ______________________________ |
 | Tên đăng nhập máy chủ (mật khẩu tài khoản: không ghi ở đây) | ______________________________ |
-| Có dùng Google Drive không? Tài khoản Google nào | ☐ Có  ☐ Không   ______________________________ |
-| Có dùng thư mục đồng bộ không? Đường dẫn | ☐ Có  ☐ Không   ______________________________ |
 
 ## 3. Bản sao lưu mã hóa
 
@@ -35,7 +33,7 @@ Mất **cả** mật khẩu kho **và** mã khôi phục thì không ai mở l�
 | 1. ______________________________ | ____ / ____ / ________ |
 | 2. ______________________________ | ____ / ____ / ________ |
 
-File sao lưu chỉ mở lại được bằng mật khẩu kho hoặc mã khôi phục. Nên sao lưu lại sau mỗi lần thêm nhiều mục 2FA.
+File sao lưu được mã hóa bằng mật khẩu kho và mã khôi phục. Khôi phục bằng Cài đặt → Dữ liệu → Nhập dữ liệu → Chọn file, rồi nhập mật khẩu hoặc mã khôi phục của lúc tạo file. Nên sao lưu lại sau mỗi lần thêm nhiều mục 2FA.
 
 ## 4. Thiết bị đang dùng VanKey
 
@@ -69,10 +67,7 @@ Ghi những tài khoản mà mất 2FA thì khó lấy lại (email chính, ngâ
 
 ### B. Cài lại từ đầu trên máy mới
 1. Cài VanKey (Android: file APK; Windows: bộ cài từ trang phát hành).
-2. Chọn một trong ba:
-   - **Máy chủ VanKey:** đăng nhập bằng tên đăng nhập ở mục 2, app tải kho về.
-   - **Google Drive / thư mục:** bật đồng bộ, chọn đúng tài khoản hoặc thư mục ở mục 2.
-   - **File sao lưu:** mở file `.vkv` ở mục 3.
+2. Đăng nhập bằng địa chỉ máy chủ và tên đăng nhập ở mục 2, app tải kho về. Nếu tài khoản hoặc máy chủ không còn: tạo tài khoản mới, rồi khôi phục file sao lưu ở mục 3.
 3. Mở kho bằng mật khẩu kho. Quên mật khẩu thì chọn **Quên mật khẩu? Dùng mã khôi phục** và nhập mã ở mục 1.
 4. Nếu vừa dùng mã khôi phục: đặt mật khẩu kho mới, tạo mã khôi phục mới (Cài đặt → Tài khoản → Mã khôi phục) và cập nhật tờ này.
 5. So vài mã 2FA với dịch vụ thật để chắc chắn đúng.
@@ -87,6 +82,6 @@ Không mở được kho. Dùng **mã dự phòng của từng dịch vụ** ở
 
 ## Lịch kiểm tra
 
-- [ ] Mỗi 3 tháng: thử mở kho bằng mã khôi phục trên một máy (hoặc file sao lưu), ghi ngày ở đầu tờ.
+- [ ] Mỗi 3 tháng: thử mở kho bằng mã khôi phục trên một máy, ghi ngày ở đầu tờ.
 - [ ] Mỗi lần đổi mật khẩu kho hoặc tạo mã khôi phục mới: cập nhật mục 1.
 - [ ] Mỗi lần thêm hoặc bỏ thiết bị: cập nhật mục 4.

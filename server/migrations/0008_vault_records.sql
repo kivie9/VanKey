@@ -1,4 +1,4 @@
--- Đồng bộ theo từng mục (docs/technical/sync-v2.md). Thay bảng `vaults` (cả kho một dòng).
+-- Đồng bộ theo từng mục (docs/technical/sync.md). Thay bảng `vaults` (cả kho một dòng).
 -- XÓA kho kiểu cũ trên máy chủ: lúc chuyển chưa có dữ liệu thật, thiết bị đã đăng nhập sẽ tải kho của nó lên lại.
 CREATE TABLE IF NOT EXISTS vault_meta (
   user_id        TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

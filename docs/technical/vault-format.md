@@ -1,7 +1,7 @@
-# Vault File Format Specification (`.vkv`) — draft v0.1
+# Vault File Format Specification (`.vkv`), format version 1
 
-> Status: **draft v0.2, with a reference Dart implementation (M1)**. This specification matches the code in `app/lib/core/`. Not yet reviewed by outsiders: **do not use for real data until it has been reviewed (see `docs/project/TASKS.md` M7)**.
-> Every implementation (Dart, and TypeScript for future extensions/server) must read and write **byte-for-byte identically** according to this document.
+> Matches the Dart code in `app/lib/core/`. **Not independently reviewed.**
+> Every implementation must read and write **byte for byte identically** according to this document.
 
 ---
 
@@ -27,7 +27,7 @@ Out of scope: hiding the fact that this is a VanKey file (the magic number makes
 | Random generation | OS CSPRNG / libsodium (`randombytes_buf`) | Not the language's `Random()` |
 | Comparing secrets | Constant-time comparison | |
 
-If spike M0 shows that `sodium_libs` does not work on one platform, a replacement library must be chosen, **but the algorithms above stay the same** so that the format does not change.
+The app uses the pure Dart `cryptography` package. Any library may be used as long as these algorithms stay the same.
 
 ---
 
@@ -40,23 +40,18 @@ vault key (32 random bytes, created once)
    └── "wrapped" separately in each key slot:
          ├─ passphrase : KEK = Argon2id(NFKC(passphrase), salt, parameters)
          ├─ recovery   : KEK = HKDF-SHA256(recovery_bytes, salt, "vankey/recovery/v1")
-         └─ device     : KEK = random key stored in the OS secure storage
-                          (NOT in the sync file, see 3.2)
 ```
 
 - `wrap = AEAD(KEK, nonce, vault_key, aad = vaultId || slotId)`. `vaultId` and `slotId` are bound in the AAD so that a key slot cannot be copied into another vault.
 - **Changing the passphrase:** open the vault, compute a new KEK, re-wrap the vault key into the passphrase slot. The data does not change.
-- **Rotating the vault key** (when exposure is suspected): generate a new vault key, re-encrypt all data, wrap it into every key slot again. Other devices must reopen the vault with the passphrase or recovery key.
+- **Rotating the vault key** (when exposure is suspected): generate a new vault key, re-encrypt all data, wrap it into every key slot again. The core has `rotateVaultKey`, but the app has no screen for it yet.
 
 ### 3.1 Passphrase normalisation
 Before feeding the passphrase to Argon2id: **apply Unicode NFKC normalisation**, then UTF-8. This is required, because Vietnamese has combining characters (for example `ệ` can be one character or `e` plus diacritics), and keyboards and operating systems produce different forms. Without normalisation, the same passphrase could open the vault on one machine but not another.
-> Dart does not include NFKC in its standard library; a package (for example `unorm_dart`) is needed, with separate tests using Vietnamese strings.
+> The Dart code uses `unorm_dart`, tested with Vietnamese strings.
 
-### 3.2 The `device` key slot is not in the sync file
-The `device` slot is tied to **one specific device** (the key lives in Keystore/Credential Manager). If it were in the sync file, one device would overwrite another device's slot.
-- **Sync file** (`vault.vkv` on Drive/Cloudflare) contains only the `passphrase` and `recovery` slots.
-- **Local copy** on a device = the sync file + a small `local.json` containing the wrap of the `device` slot (and local settings). Fast biometric unlock uses this slot.
-- **Offline mode, no account:** the local file may have no `passphrase`/`recovery` slot yet, only `device`. When sync is turned on, `passphrase` and `recovery` **must** be added before uploading.
+### 3.2 Biometric unlock is not a key slot
+The vault file holds only the `passphrase` and `recovery` slots. Biometric unlock is local to one device: on Android and Windows the vault key is encrypted with a hardware-bound key (Android Keystore, Windows Hello) and kept in the OS secure storage, never in the vault file.
 
 ---
 
@@ -108,7 +103,7 @@ offset      size         field
 
 - Binary values inside the JSON use **standard base64 with padding**.
 - `revision` increases by 1 on each write (for diagnostics; **not** used as the sync mechanism, the sync version is managed by the storage location).
-- `opslimit`/`memlimit` default to **[M0]**: expected `opslimit=3`, `memlimit=64 MiB`, adjusted after real measurements (see docs/project/TASKS.md M0). They are stored in each slot, so they can be upgraded later.
+- `opslimit`/`memlimit`: the standard is `opslimit=3`, `memlimit=64 MiB`. When creating a vault, the app measures the device and picks the strongest of its presets that opens in about 1.5 seconds. They are stored in each slot, so they can be raised later.
 - **Mandatory lower bounds when reading:** reject `memlimit < 32 MiB` or `opslimit < 2` (protects against parameter downgrade). The parameters are part of the AAD of `wrap`, so changing them makes unlocking fail.
 - The header contains **no** item names, item counts, or any other information about the data.
 
@@ -156,7 +151,7 @@ UTF-8 JSON:
     { "key": "username", "value": "...", "secret": false, "kind": "text" },
     { "label": "Security question", "value": "...", "secret": true, "kind": "text" }
   ],
-  "totp": { "secret": "<base32>", "algo": "SHA1", "digits": 6, "period": 30 },
+  "totp": { "secret": "<base32>", "algo": "SHA1", "digits": 6, "period": 30, "kind": "hotp", "counter": 7 },
   "group": "Dev",
   "favorite": true,
   "pwHistory": [ { "value": "...", "changedAt": "..." } ],
@@ -167,6 +162,7 @@ UTF-8 JSON:
   "hlc": "<wallclockMs>:<counter>:<deviceId>"
 }
 ```
+- `totp.kind` is `hotp` or `steam`; when absent the code is time based (TOTP). `counter` is only written for `hotp`.
 - **Template fields have a stable `key`** (`username`, `password`, `url`, `backupCodes`, `account`, `service`, `key`, `expiry`, `wallet`, `address`, `seedPhrase`, `holder`, `number`, `cvv`, `pin`, `ssid`, `security`, `content`, `notes`), so the UI can translate labels per language; **user-added fields** use `label` instead of `key`. Templates are defined in `ItemTemplates` (`app/lib/core/vault/models.dart`).
 - `deletedAt != null` means **in the trash** (restorable for 30 days; after that it is deleted permanently). Permanent deletion → removed from `items` and added to `tombstones` so the deletion spreads to other devices.
 - Notes (`content` of a `note` item and the `notes` field of other types) are ordinary text unless the user turns on **Secure note**, which sets `secret: true` on that field. New notes start as ordinary; notes imported from another password manager start as secure. Either way the whole vault, and every synced record, is encrypted: the flag only changes what the interface shows and searches.
@@ -178,13 +174,11 @@ UTF-8 JSON:
 Before encryption, **pad the JSON with spaces (0x20) up to a multiple of 4096 bytes**. Trailing spaces are valid JSON, so no unpadding mechanism is needed. This reduces exposure of the exact number of items through file size.
 
 ### 6.4 Compression
-No compression in v1 (simpler, avoids compression attacks). The header has room to add `compression` in a later version.
+No compression (simpler, avoids compression attacks). The header has room to add `compression` in a later version.
 
 ---
 
 ## 7. Merge
-
-> **Change from draft v0.1:** the draft used a `parentHlc` field to detect conflicts. That approach **reports conflicts incorrectly** when one device edits an item several times in a row before syncing (the other device sees the latest version but not the intermediate ones). It has been replaced by a **three-way merge**, and `parentHlc` was removed.
 
 **Hybrid logical clock (HLC):** `hlc = <wallclockMs>:<counter>:<deviceId>`; `deviceId` contains only letters, digits, `-`, `_`. Comparison is by `(wallclockMs, counter, deviceId)`: a **total order**, so every device picks the same winner regardless of clock skew. Every time an item is edited (including moving to the trash or restoring), the device generates an HLC **greater than** every HLC it has generated or seen. A malformed HLC string is treated as the oldest.
 
@@ -202,7 +196,6 @@ No compression in v1 (simpler, avoids compression attacks). The header has room 
 - **Resolving a conflict:** the user chooses to keep their own version or the server's; the result is a **new version** (HLC greater than both) so that on the next sync every device receives it.
 - `groups`: union of both sides (deleting groups is not tracked yet).
 - **Properties verified by random testing** (500 scenarios, `test/core/vault/merge_test.dart`): commutativity (swapping local/remote gives the same result and the same conflict set), convergence (merging the result again with either side changes nothing), and no item loss when there is no newer tombstone.
-- Found by random testing and fixed: when both devices permanently deleted the same item, the result depended on order unless tombstones were chosen by `hlc`.
 
 ---
 
@@ -226,38 +219,23 @@ No compression in v1 (simpler, avoids compression attacks). The header has room 
 
 ## 9. Test vectors and testing
 
-Test vectors shared with TypeScript later are in `app/test/vectors/`. Existing tests (Dart):
+Test vectors shared with TypeScript are in `app/test/vectors/`. The Dart tests cover:
 
-- [x] Argon2id: Vietnamese passphrase + salt + parameters → 32-byte key, **checked against libsodium** (`primitives-v0.json`, `test/core/crypto/primitives_test.dart`)
-- [x] XChaCha20-Poly1305: official vectors from draft-irtf-cfrg-xchacha A.3.1, and a vector with Vietnamese text checked against libsodium
-- [x] HKDF-SHA256: RFC 5869 vectors (test cases 1 and 3)
-- [x] NFKC: a Vietnamese passphrase in composed and precomposed form opens the same vault
-- [x] Corrupt file: wrong magic, truncated, garbage header JSON → `CorruptVaultException`; flipping individual bytes throughout the file → never opens
-- [x] `format_version` higher, or unknown flags → `UnsupportedVersionException`
-- [x] KDF parameters too weak or too heavy in the header → `WeakKdfParametersException`
-- [x] Copying a slot into another vault (different `vaultId`) → cannot open
-- [x] Unknown slot and unknown header fields are preserved when opened and written back
-- [x] Size padding: the encrypted part is always a multiple of 4096 (+ 16-byte tag)
-- [x] **A fixed complete `.vkv` file** (with passphrase and recovery key) for **cross-reading by TypeScript**: `app/test/vectors/web-v1.json`, created by `app/tool/make_web_vectors.dart`. It also holds the Cloudflare sign-in key and TOTP/HOTP/Steam codes. The web app (`server/web`) reads it in `server/web/test/core.test.ts`. Only reading is cross-checked; the web app does not write vaults yet.
-
----
-
-## 10. Open questions
-
-| # | Question | Status |
-|---|---|---|
-| 1 | Final Argon2id parameters | Default **3 passes, 64 MiB** (0.88 s on PC); to be confirmed after measuring on Android (see `spike-m0.md`) |
-| 2 | HKDF | **Decided:** use HKDF from the `cryptography` library (matches RFC 5869 vectors) |
-| 3 | Server authentication key derived from the vault key (Cloudflare sign-in) | Kept separate from this format; to decide at M5 |
-| 4 | Field names / enum values of `kind` | Currently free strings (`text`, `multiline`, `url`); standardise when needed |
-| 5 | Are `settings` synced inside the vault? | No, settings are local only |
-| 6 | `device` slot (fast biometric unlock) | The UI will be built in M3; **not** in the sync file (section 3.2) |
-| 7 | Tracking group deletion during merge | Not yet; groups are only unioned |
-| 8 | HOTP (counter) | Not supported in v1: `totp` only has TOTP; HOTP links during import are skipped with a warning |
+- Argon2id: Vietnamese passphrase + salt + parameters → 32-byte key, **checked against libsodium** (`primitives-v0.json`, `test/core/crypto/primitives_test.dart`)
+- XChaCha20-Poly1305: official vectors from draft-irtf-cfrg-xchacha A.3.1, and a vector with Vietnamese text checked against libsodium
+- HKDF-SHA256: RFC 5869 vectors (test cases 1 and 3)
+- NFKC: a Vietnamese passphrase in composed and precomposed form opens the same vault
+- Corrupt file: wrong magic, truncated, garbage header JSON → `CorruptVaultException`; flipping individual bytes throughout the file → never opens
+- `format_version` higher, or unknown flags → `UnsupportedVersionException`
+- KDF parameters too weak or too heavy in the header → `WeakKdfParametersException`
+- Copying a slot into another vault (different `vaultId`) → cannot open
+- Unknown slot and unknown header fields are preserved when opened and written back
+- Size padding: the encrypted part is always a multiple of 4096 (+ 16-byte tag)
+- **A fixed complete `.vkv` file** (with passphrase and recovery key) for **cross-reading by TypeScript**: `app/test/vectors/web-v1.json`, created by `app/tool/make_web_vectors.dart`. It also holds the Cloudflare sign-in key and TOTP/HOTP/Steam codes. The web app (`server/web`) reads it in `server/web/test/core.test.ts`. Only reading is cross-checked; the web app does not write vaults yet.
 
 ---
 
-## 11. Reference implementation
+## 10. Reference implementation
 
 | Part | File |
 |---|---|

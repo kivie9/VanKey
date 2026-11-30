@@ -13,7 +13,7 @@ final class Argon2Params {
   final int opslimit;
   final int memlimitBytes;
 
-  /// Mặc định dự kiến (chốt sau khi đo trên Android, xem `docs/technical/spike-m0.md`).
+  /// Tham số chuẩn; khi tạo kho, app đo máy rồi chọn (xem `calibrate.dart`).
   static const standard = Argon2Params(opslimit: 3, memlimitBytes: 64 * 1024 * 1024);
 
   // Cận dưới và cận trên bắt buộc khi đọc từ file (chống hạ tham số và chống file độc).

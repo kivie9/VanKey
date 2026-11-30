@@ -1,4 +1,4 @@
-/// Bố cục máy tính theo docs/prototype/vankey-prototype.html (chế độ "Máy tính (Windows)"):
+/// Bố cục máy tính theo docs/technical/design-system.md (mục "Desktop layout"):
 /// thanh trên, cột menu bên trái, lưới thẻ ở giữa; chi tiết mục mở trong hộp thoại.
 library;
 

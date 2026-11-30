@@ -12,7 +12,7 @@ For the people who hold the signing keys and the Cloudflare and Google Cloud acc
 | Worker secret `REGISTER_CODE` (if set) | `wrangler secret put` | Existing accounts are not affected | Password manager |
 | Cloudflare and Google Cloud sign-in | The publisher's accounts | Cannot deploy or change OAuth | Two-factor authentication enabled |
 
-The files `.jks`, `key.properties`, backup files `.vkv`/`.vkbackup`, or CSV exports containing passwords.
+Never commit `.jks` files, `key.properties`, vault or backup files (`.vkv`, `.vkbackup`), or CSV exports containing passwords.
 
 ## 2. Cloudflare server
 
@@ -39,7 +39,7 @@ Follow [google-drive-setup.md](google-drive-setup.md). Key points:
 
 ## 5. Not done yet
 
-See [STATUS.md](../project/STATUS.md). Public release tasks (the Data safety declaration, store listing) are not done yet because the decision to release widely has not been made.
+See [STATUS.md](../project/STATUS.md). Still to do before a store release: the Play Console Data safety declaration, store listings and Windows code signing.
 
 ## 6. Opening registration to others
 
@@ -49,11 +49,11 @@ When public registration is opened, the operator holds other people's data. Comp
 - [ ] Check the legal links in the app open the live pages. The app points to `https://vankey.onigix.com` by default; pass `--dart-define=SITE_URL=...` only for a different address.
 - [ ] Deploy the `site/` pages (Cloudflare Pages, build `npm run build`, variable `SITE_URL`). Check that the Privacy, Terms, Delete account and Security pages are current.
 - [ ] Set the `REGISTER_CODE` secret if you only want to invite people you know; leave it empty to open to everyone (limited by IP and `MAX_USERS`).
-- [ ] Run `npm run db:migrate` (migration 0007 records consent to the terms).
+- [ ] Run `npm run db:migrate`.
 - [ ] Have a legal professional review the Terms and Policy (especially Decree 13/2023/ND-CP if there are users in Vietnam).
 
 ### 6.2 Requests from users
-- **Account deletion:** users do it themselves in the app. If no device can still sign in, verify ownership as described on the Delete account page, then delete through Cloudflare D1 (delete the `users` row; the `devices` and `vaults` tables follow through ON DELETE CASCADE). Record the date and the username handled, not the vault contents.
+- **Account deletion:** users do it themselves in the app. If no device can still sign in, verify ownership as described on the Delete account page, then delete through Cloudflare D1 (delete the `users` row; the `devices`, `vault_meta` and `vault_records` tables follow through ON DELETE CASCADE). Record the date and the username handled, not the vault contents.
 - **Access to data:** the server only holds encrypted data. Tell the user that the server cannot read the content, and list what the server stores (see section 2 of the Privacy page).
 - **Response time:** stated on the Privacy page as `5 working days`.
 

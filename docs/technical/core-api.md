@@ -1,7 +1,7 @@
-# `lib/core/` — Overview for UI developers (M2)
+# `lib/core/`: overview for UI developers
 
 Everything is **pure Dart, does not import Flutter**. The UI only calls into this layer and never implements cryptography itself.
-Format specification: [`vault-format.md`](vault-format.md). Task list: [`TASKS.md`](../project/TASKS.md).
+Format specification: [`vault-format.md`](vault-format.md). Server sync: [`sync.md`](sync.md).
 
 ## Main flow
 
@@ -39,6 +39,7 @@ opened.close();                                  // overwrites the vault key in 
 | `vault/` | Data model, vault file, session, merge, search | `VaultData`, `Item`, `VaultSession`, `mergeVaults`, `matchesQuery` |
 | `totp/` | 2FA codes, `otpauth://` links, Google Authenticator | `Otp.code`, `OtpAuth.parse`, `Migration.parseUri` |
 | `import_export/` | Import from other apps, export | `Importers.auto`, `Exporters.csv/otpauthLines/googleMigrationUris` |
+| `sync/` | Per-item server sync, Google Drive, folder | `RecordSyncService`, `SyncService` |
 | `security/` | Strength, password generation, duplicates, security checks, reminders, HIBP | `PasswordStrength`, `PasswordGenerator`, `findDuplicates`, `healthReport`, `pendingAlerts` |
 
 ## Showing 2FA codes
@@ -50,7 +51,7 @@ Otp.secondsRemaining(DateTime.now());                   // 1..30 (for the countd
 ```
 Use **one** timer for the whole app (every second) and recalculate all codes; no timer is created per row.
 
-## Sync (M4)
+## Merge
 
 ```dart
 final r = mergeVaults(local: localData, remote: remoteData, base: lastSyncedData);
@@ -75,4 +76,4 @@ After every successful sync, **`base` is saved** (the common version just synced
 - Cryptography runs in **pure Dart**: not yet measured on Android, no guarantee against side-channel attacks, and erasing keys from RAM is best-effort only.
 - The file format **has not been reviewed by outsiders**.
 - The import readers **have not been tested with real export files** from every application.
-- HOTP/Steam are not supported in this layer, there is no `device` slot (biometrics) yet, and there is no `SecureBytes`.
+- Biometric unlock is not part of this layer, and there is no dedicated secure-memory type.

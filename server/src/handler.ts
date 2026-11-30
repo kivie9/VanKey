@@ -347,7 +347,7 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
     return issueSession(user, device.name, device);
   }
 
-  // ---------- Kho (đồng bộ theo từng mục, docs/technical/sync-v2.md) ----------
+  // ---------- Kho (đồng bộ theo từng mục, docs/technical/sync.md) ----------
 
   const noVault = () => err(404, 'no_vault', 'Chưa có kho trên máy chủ');
 

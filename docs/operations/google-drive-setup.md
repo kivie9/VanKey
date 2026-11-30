@@ -2,7 +2,7 @@
 
 Google Drive sync is for users who **do not want to use a server**. They only tap "Sign in with Google". The sections below are what **you (the app publisher)** must do once so that the app can sign in with Google. Users do not need to register anything.
 
-Currently available on **Android** only. The vault is stored as one encrypted file, `vankey.vkv`, in the app's hidden `appDataFolder` on the user's Drive. The app only asks for the `drive.appdata` permission (it cannot read or see any other file in Drive). Google cannot read the content, because the file is encrypted on the device before upload.
+Currently available on **Android** only. The first-run screen currently offers only the server (`Mvp.serverOnly` in `app/lib/app/constants.dart`); in a build with the Client ID, Drive is turned on from the Sync screen. The vault is stored as one encrypted file, `vankey.vkv`, in the app's hidden `appDataFolder` on the user's Drive. The app only asks for the `drive.appdata` permission (it cannot read or see any other file in Drive). Google cannot read the content, because the file is encrypted on the device before upload.
 
 > Not yet tested on a real phone: all Drive calls have been tested against a fake Drive server, but the Google sign-in step needs your Google Cloud settings, so it cannot run here yet. Try it by following section 6 after the setup is complete.
 
@@ -66,7 +66,7 @@ On this development machine, the SHA-1 of the debug key is `0D:BE:13:7B:63:96:CF
 ## 6. Testing
 
 1. Install the build that has `GOOGLE_SERVER_CLIENT_ID` on a phone with a Google account.
-2. Clear the app's data (or reinstall) so the first screen appears → choose **Use my Google Drive** → *Sign in with Google* → choose the account → allow.
+2. To test from the first screen, set `Mvp.serverOnly` to `false`, clear the app's data so that screen appears → choose **Use my Google Drive** → *Sign in with Google* → choose the account → allow.
 3. Drive has no vault yet: set a password (at least 8 characters), save the recovery code, open the app, add an item.
 4. On a second device (or after clearing data on this one): choose Google Drive, sign in with the same account → the app reports that Drive already has a vault → enter the password → the added item appears.
 5. Check: Google Drive (web) → Manage apps → VanKey will show a "Hidden app data" entry. Users can delete this data there.

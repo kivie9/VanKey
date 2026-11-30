@@ -1,6 +1,6 @@
 # VanKey Introduction Website
 
-A static site written in Astro: Vietnamese at `/`, English at `/en/`. Plan and progress: [PLAN.md](PLAN.md).
+A static site written in Astro (Three.js for the hero, GSAP for scroll motion): Vietnamese at `/`, English at `/en/`. It is deployed by Cloudflare Pages on every push to `main`.
 
 ## Running on your machine
 
@@ -39,19 +39,32 @@ flutter test tool/site_screenshots_test.dart
 - New pages have two languages: add the path pair to `PAGE_PAIRS` in `src/config.ts` so the canonical link, hreflang and language switch are correct.
 - The displayed version comes from `app/pubspec.yaml`.
 
-## Deploy (when going public)
+## Design rules
 
-Before going public, check that the legal pages are current.
+- Colours come from `app/lib/app/theme.dart`, the logo from `docs/brand/`. Fonts are self-hosted.
+- No empty slogans, invented numbers or testimonials, or fake mockups. Anything not verified in `docs/project/STATUS.md` is not advertised as working.
+- Motion must mean something. Only `transform` and `opacity` are animated, and `prefers-reduced-motion` is respected.
 
-1. Cloudflare → Workers & Pages → create a Pages project → Connect to Git → repo `VanKey`.
-2. Root directory `site`, build command `npm run build`, output `dist`.
-3. Build watch paths: `site/**`. The site also reads `docs/brand/vankey-logo.svg` and `app/pubspec.yaml`, so rebuild when the logo or version changes, or add those two paths to the watch list.
-4. Environment variables:
-   - `SITE_URL` (optional): the public address used for the canonical link, the sitemap and share images. It defaults to `https://vankey.onigix.com`, so set it only to use a different address.
-   - `NODE_VERSION`: `22`.
-5. Custom domain: `vankey.onigix.com`. Attach it under Custom domains.
-6. Once a GitHub Release exists: change `RELEASED` to `true` in `src/config.ts` and adjust the description if needed. The download button will then point to `releases/latest`.
+## Performance budget
 
-If you do not want to connect the repo: build locally and run `npx wrangler pages deploy dist` inside `site/`.
+| Metric | Target |
+|---|---|
+| HTML + CSS of the first page | at most 60 KB gzip |
+| Total JS (including Three.js) | at most 200 KB gzip, loaded after the page shows |
+| LCP | under 1.5 seconds (fast 4G) |
+| CLS | 0 |
+| Lighthouse | at least 95 in all 4 categories |
+
+The 3D hero stays on phones, even though it can pull mobile Performance below the target.
+
+## Deploy
+
+Cloudflare Pages is connected to the repo. Settings:
+
+- Root directory `site`, build command `npm run build`, output `dist`.
+- Build watch paths: `site/**`. The site also reads `docs/brand/vankey-logo.svg` and `app/pubspec.yaml`.
+- Environment variables: `NODE_VERSION` = `22`; `SITE_URL` is optional and defaults to `https://vankey.onigix.com`.
+
+Once a GitHub Release exists, set `RELEASED` to `true` in `src/config.ts`; the download buttons then point to `releases/latest`.
 
 Security headers (CSP, etc.) are in `public/_headers`. The CSP does not allow scripts or styles written inline in HTML, so inline `style="..."` attributes and `<script is:inline>` tags are not used.

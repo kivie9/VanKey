@@ -3,7 +3,7 @@
 All UI styling comes from **one place**: `app/lib/app/theme.dart`. Screens do not write colour codes or loose styles.
 No external UI library is used: Flutter's Material components are used, but fully customised through the theme.
 
-## Colours (taken from the prototype)
+## Colours
 
 | Role | Light | Dark (true black) |
 |---|---|---|
@@ -31,7 +31,7 @@ Get colours in code with: `AppColors.of(context)` or `Theme.of(context).colorSch
 
 ## Desktop layout
 
-Windows wider than 840 px use `screens/desktop_home.dart`, following the "Desktop (Windows)" mode of the prototype: a top bar, a 200 px menu column (All, each type, cards, 2FA codes, Tools, Settings), a card grid with a minimum width of 300 px, and item details opened in a dialog. Narrower windows use the phone layout. An intentional difference from the prototype: the Vault list does not show items and 2FA codes (they have their own tabs), and there is an extra "Tools" entry.
+Windows wider than 840 px use `screens/desktop_home.dart`, with a top bar, a 200 px menu column (All, each type, cards, 2FA codes, Tools, Settings), a card grid with a minimum width of 300 px, and item details opened in a dialog. Narrower windows use the phone layout.
 
 ## Grouping by service
 
