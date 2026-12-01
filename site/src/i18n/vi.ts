@@ -128,6 +128,7 @@ export const vi = {
     official: 'Nguồn chính thức duy nhất: trang này và GitHub kivie9/VanKey. Đừng cài bản lấy từ nơi khác.',
   },
   footer: {
+    forgot: 'Quên mật khẩu',
     tagline: 'Kho mật khẩu và mã 2FA mã hóa đầu cuối.',
     icons: 'Logo dịch vụ trong app lấy từ Simple Icons (CC0).',
     docs: 'Tài liệu',

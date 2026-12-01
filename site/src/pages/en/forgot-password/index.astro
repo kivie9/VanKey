@@ -1,0 +1,10 @@
+---
+import Guide from '../../../layouts/Guide.astro';
+import { en } from '../../../i18n/en';
+// Nguồn duy nhất của nội dung là file trong docs/.
+import { Content } from '../../../../../docs/guide/forgot-password.en.md';
+---
+
+<Guide t={en} title="Forgot password">
+  <Content />
+</Guide>

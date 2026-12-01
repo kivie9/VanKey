@@ -1,0 +1,10 @@
+---
+import Guide from '../../layouts/Guide.astro';
+import { vi } from '../../i18n/vi';
+// Nguồn duy nhất của nội dung là file trong docs/.
+import { Content } from '../../../../docs/guide/forgot-password.md';
+---
+
+<Guide t={vi} title="Quên mật khẩu">
+  <Content />
+</Guide>

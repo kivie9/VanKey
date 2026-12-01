@@ -25,6 +25,7 @@ const PAGE_PAIRS: [string, string][] = [
   ['/quyen-rieng-tu/', '/en/privacy/'],
   ['/xoa-tai-khoan/', '/en/delete-account/'],
   ['/bao-mat/', '/en/security/'],
+  ['/quen-mat-khau/', '/en/forgot-password/'],
 ];
 
 export function pagePair(pathname: string): { vi: string; en: string } {

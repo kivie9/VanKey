@@ -130,6 +130,7 @@ export const en: Dict = {
     official: 'The only official sources are this website and GitHub kivie9/VanKey. Do not install builds from anywhere else.',
   },
   footer: {
+    forgot: 'Forgot password',
     tagline: 'An end-to-end encrypted vault for passwords and 2FA codes.',
     icons: 'Service logos inside the app come from Simple Icons (CC0).',
     docs: 'Documentation',

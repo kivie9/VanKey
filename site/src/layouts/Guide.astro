@@ -1,0 +1,40 @@
+---
+// Bố cục cho trang hướng dẫn: nội dung lấy thẳng từ file Markdown trong docs/ (kể cả tiêu đề), để chỉ sửa một nơi.
+import Base from './Base.astro';
+import Nav from '../components/Nav.astro';
+import Footer from '../components/Footer.astro';
+import type { Dict } from '../i18n/vi';
+
+interface Props {
+  t: Dict;
+  title: string;
+}
+const { t, title } = Astro.props;
+const pageT = { ...t, meta: { ...t.meta, title: `${title} · VanKey` } };
+---
+
+<Base t={pageT}>
+  <Nav t={t} />
+  <main id="main" tabindex="-1" class="guide">
+    <article class="wrap">
+      <slot />
+    </article>
+  </main>
+  <Footer t={t} />
+</Base>
+
+<style>
+  .guide { padding-block: var(--space-12); }
+  .guide article { max-width: 48rem; overflow-wrap: anywhere; }
+  .guide :global(h1) { font-size: var(--text-3xl); margin-bottom: var(--space-6); }
+  .guide :global(h2) { font-size: var(--text-xl); margin-top: var(--space-10); margin-bottom: var(--space-3); scroll-margin-top: var(--space-12); }
+  .guide :global(h3) { font-size: var(--text-lg); margin-top: var(--space-6); margin-bottom: var(--space-3); scroll-margin-top: var(--space-12); }
+  .guide :global(p), .guide :global(li) { color: var(--fg); line-height: 1.65; }
+  .guide :global(p) { margin-block: var(--space-3); }
+  .guide :global(ul), .guide :global(ol) { padding-left: var(--space-6); display: grid; gap: var(--space-2); }
+  .guide :global(code) { font-family: var(--font-mono); font-size: var(--text-sm); }
+  /* Bảng rộng cuộn trong khung của nó, trang không cuộn ngang trên điện thoại. */
+  .guide :global(table) { display: block; overflow-x: auto; border-collapse: collapse; margin-block: var(--space-6); font-size: var(--text-sm); }
+  .guide :global(th), .guide :global(td) { border: 1px solid var(--muted); padding: var(--space-2) var(--space-3); text-align: left; vertical-align: top; line-height: 1.55; min-width: 7rem; overflow-wrap: normal; }
+  .guide :global(blockquote) { margin: var(--space-3) 0; padding-left: var(--space-3); border-left: 3px solid var(--muted); }
+</style>
