@@ -4,9 +4,7 @@
 // Bản web chỉ xem: không có nút thêm, sửa, xóa.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { otpCode } from '../core/otp.ts';
-import type { OtpState } from '../core/otp.ts';
-import type { Field, Item, TotpJson } from '../core/vault.ts';
+import type { Field, Item } from '../core/vault.ts';
 import * as c from './controller.ts';
 import type { State } from './controller.ts';
 import { LoginHistory, UnlockHistory } from './history-view.tsx';
@@ -14,6 +12,8 @@ import { Icon, Star } from './icons.tsx';
 import type { IconName } from './icons.tsx';
 import { FIELD_LABELS, TYPE_LABELS, TYPE_ORDER, fold, safeUrl, tagColor } from './labels.ts';
 import { Logo } from './logos.tsx';
+import { Ring, formatCode, useNow, useOtp } from './otp-ui.tsx';
+import { GeneratorTool, QuickOtpTool } from './tools-view.tsx';
 import './vault.css';
 import { LOCALE, StorageKeys, Timing } from './config.ts';
 import { formatDateTime, formatDateTimeShort, minutesSince } from './format.ts';
@@ -31,9 +31,10 @@ const UNTAGGED = 'Chưa gắn thẻ';
 
 type SortBy = 'name' | 'updated' | 'created';
 type GroupBy = 'group' | 'type' | 'none';
-/** 'all' | 'totp' | 'logins' | 'unlocks' | 'type:<loại>' | 'group:<thẻ>' */
+/** 'all' | 'totp' | 'tool:generator' | 'tool:otp' | 'logins' | 'unlocks' | 'type:<loại>' | 'group:<thẻ>' */
 type Section = string;
 const isHistory = (s: Section) => s === 'unlocks' || s === 'logins';
+const isTool = (s: Section) => s.startsWith('tool:');
 
 const hasCode = (i: Item) => !!i.totp?.secret;
 /** Giống app: mục loại "Mã 2FA" có khóa chỉ hiện ở trang Mã 2FA. */
@@ -93,64 +94,8 @@ async function copy(text: string, what: string, secret: boolean): Promise<void> 
   else showToast('Trình duyệt không cho chép. Thử lại.');
 }
 
-// ---------- 2FA ----------
-
-// Một đồng hồ dùng chung, chỉ chạy khi có nơi cần. Chỉ thẻ và hộp thoại đang hiện mã mới vẽ lại mỗi giây,
-// không vẽ lại cả màn kho.
-const clockListeners = new Set<(now: number) => void>();
-let clockTimer = 0;
-
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    clockListeners.add(setNow);
-    clockTimer ||= window.setInterval(() => {
-      const t = Date.now();
-      for (const listener of clockListeners) listener(t);
-    }, 1000);
-    return () => {
-      clockListeners.delete(setNow);
-      if (clockListeners.size === 0) {
-        clearInterval(clockTimer);
-        clockTimer = 0;
-      }
-    };
-  }, [active]);
-  return now;
-}
-
-function useOtp(t: TotpJson | null | undefined, now: number): OtpState | null {
-  const [s, setS] = useState<OtpState | null>(null);
-  const period = t?.period || 30;
-  const slot = t ? (t.kind === 'hotp' ? 0 : Math.floor(now / 1000 / period)) : -1;
-  useEffect(() => {
-    if (!t) return setS(null);
-    let live = true;
-    otpCode(t, now)
-      .then((r) => live && setS(r))
-      .catch(() => live && setS(null));
-    return () => {
-      live = false;
-    };
-  }, [t, slot]);
-  if (!s || !t || t.kind === 'hotp') return s;
-  return { ...s, remaining: period - (Math.floor(now / 1000) % period) };
-}
-
-function Ring({ remaining, period, size = 18 }: { remaining: number; period: number; size?: number }) {
-  const r = size / 2 - 2;
-  const len = 2 * Math.PI * r;
-  return (
-    <svg class={`ring${remaining <= 5 ? ' low' : ''}`} width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-label={`còn ${remaining} giây`} role="img">
-      <circle cx={size / 2} cy={size / 2} r={r} class="ring-bg" />
-      <circle cx={size / 2} cy={size / 2} r={r} class="ring-fg" stroke-dasharray={len} stroke-dashoffset={len * (1 - remaining / period)} />
-    </svg>
-  );
-}
-
-const formatCode = (code: string) => (code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code.length === 8 ? `${code.slice(0, 4)} ${code.slice(4)}` : code);
+/** Giá trị từ Công cụ không thuộc kho: không hỏi lại mật khẩu, nhưng vẫn tự xóa khỏi bộ nhớ tạm. */
+const copyFromTool = (text: string, done: string) => copy(text, `${done}. Tự xóa khỏi bộ nhớ tạm sau 30 giây.`, false);
 
 // ---------- Thẻ trong lưới ----------
 
@@ -441,6 +386,9 @@ function Sidebar({ live, section, onSelect, open }: { live: Item[]; section: Sec
       <div class="nav-divider" />
       <NavRow selected={section === 'totp'} onClick={() => onSelect('totp')} icon="shield" label="Mã 2FA" count={codeCount} />
       <NavRow selected={isHistory(section)} onClick={() => onSelect('unlocks')} icon="history" label="Lịch sử" />
+      <div class="nav-section">CÔNG CỤ</div>
+      <NavRow selected={section === 'tool:generator'} onClick={() => onSelect('tool:generator')} icon="key" label="Tạo mật khẩu" />
+      <NavRow selected={section === 'tool:otp'} onClick={() => onSelect('tool:otp')} icon="shield" label="Mã 2FA nhanh" />
       <div class="nav-spacer" />
       <NavLink href={LATEST_RELEASE} icon="download" label="Tải app" title="Bản cài cho Android và Windows" />
       {confirmOut ? (
@@ -568,7 +516,15 @@ export function VaultScreen({ s }: { s: State }) {
         />
         {menuOpen && <div class="vscrim" onClick={() => setMenuOpen(false)} />}
         <main class="vmain">
-          {isHistory(section) ? (
+          {isTool(section) ? (
+            <div class="vscroll">
+              {section === 'tool:generator' ? (
+                <GeneratorTool onCopy={(text, done) => void copyFromTool(text, done)} />
+              ) : (
+                <QuickOtpTool onCopy={(text, done) => void copyFromTool(text, done)} />
+              )}
+            </div>
+          ) : isHistory(section) ? (
             <div class="vscroll">
               <div class="segmented history-tabs" role="radiogroup" aria-label="Loại lịch sử">
                 {(

@@ -744,3 +744,92 @@ a.nav-row {
   flex: none;
   color: var(--muted);
 }
+
+/* Công cụ: tạo mật khẩu, mã 2FA nhanh */
+.tool {
+  max-width: 560px;
+  padding-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tool h2,
+.tool > p {
+  margin: 0;
+}
+.tool h2 {
+  font-size: 20px;
+}
+.tool > p {
+  line-height: 1.5;
+}
+.tool > .btn {
+  align-self: flex-start;
+}
+.tool .otp-box {
+  margin: 0;
+}
+.tool-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--side);
+}
+.tool-error {
+  color: var(--danger);
+}
+.pw-output {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ch-digit {
+  color: var(--warn);
+}
+.ch-symbol {
+  color: var(--accent);
+}
+.strength {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.strength meter {
+  flex: 1;
+}
+.pw-length,
+.pw-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.pw-length span {
+  flex: none;
+  min-width: 96px;
+  font-weight: 600;
+}
+.pw-length input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.pw-toggle span {
+  flex: 1;
+}
+.pw-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
