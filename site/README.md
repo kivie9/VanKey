@@ -62,7 +62,7 @@ The 3D hero stays on phones, even though it can pull mobile Performance below th
 Cloudflare Pages is connected to the repo. Settings:
 
 - Root directory `site`, build command `npm run build`, output `dist`.
-- Build watch paths: `site/**`. The site also reads `docs/brand/vankey-logo.svg` and `app/pubspec.yaml`.
+- Build watch paths: `site/**` and `docs/guide/*`. The forgotten password pages (`/quen-mat-khau/`, `/en/forgot-password/`) are rendered from `docs/guide/forgot-password*.md`: without that path, editing only the guide does not rebuild the site. The site also reads `docs/brand/vankey-logo.svg` and `app/pubspec.yaml`.
 - Environment variables: `NODE_VERSION` = `22`; `SITE_URL` is optional and defaults to `https://vankey.onigix.com`.
 
 Once a GitHub Release exists, set `RELEASED` to `true` in `src/config.ts`; the download buttons then point to `releases/latest`.
