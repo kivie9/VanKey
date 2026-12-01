@@ -50,6 +50,9 @@ final class AppSettings {
   /// Máy chủ đã từ chối phiên đăng nhập. Được lưu để màn khóa sau khi mở lại app vẫn cảnh báo đúng.
   bool sessionRejected = false;
 
+  /// Mốc của các lời nhắc phòng quên mật khẩu (xem [PreventionPolicy]). Chỉ là thời điểm, không có bí mật.
+  Map<String, DateTime> checks = {};
+
   /// Đọc từ nội dung file. Hỏng hoặc không phải JSON thì trả về mặc định.
   static AppSettings decode(String text) {
     final s = AppSettings();
@@ -82,6 +85,13 @@ final class AppSettings {
         for (final e in sn.entries)
           if (e.value is String && DateTime.tryParse(e.value as String) != null)
             e.key: DateTime.parse(e.value as String),
+      };
+    }
+    final ch = j[SettingsKey.checks];
+    if (ch is Map<String, dynamic>) {
+      checks = {
+        for (final e in ch.entries)
+          if (e.value is String && DateTime.tryParse(e.value as String) != null) e.key: DateTime.parse(e.value as String),
       };
     }
     final so = j[SettingsKey.sortBy];
@@ -117,6 +127,7 @@ final class AppSettings {
     SettingsKey.extraTags: extraTags,
     SettingsKey.lastType: lastType.name,
     SettingsKey.snooze: {for (final e in snoozed.entries) e.key: e.value.toUtc().toIso8601String()},
+    if (checks.isNotEmpty) SettingsKey.checks: {for (final e in checks.entries) e.key: e.value.toUtc().toIso8601String()},
     if (sync != null) SettingsKey.sync: sync,
     if (sessionRejected) SettingsKey.sessionRejected: true,
     // Rỗng = máy chủ VanKey. Luôn ghi để phân biệt với file cài đặt cũ chưa có khóa này.

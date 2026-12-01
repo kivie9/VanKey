@@ -7,6 +7,9 @@ import 'i18n.dart';
 
 /// Thời gian tự động (ẩn/xóa dữ liệu nhạy cảm, chờ, đệm).
 abstract final class Timing {
+  /// Chờ máy chủ trả lời khôi phục tài khoản có đang bật không, trước khi tạo mã mới. Quá thì coi là không biết.
+  static const recoveryProbe = Duration(seconds: 5);
+
   /// Chép vào clipboard xong thì tự xóa sau chừng này (chỉ khi clipboard còn đúng nội dung đó).
   static const clipboardClear = Duration(seconds: 30);
 
@@ -129,12 +132,16 @@ abstract final class AccountPolicy {
   static final _username = RegExp(usernamePattern);
 
   /// Mô tả quy tắc tên đăng nhập (đã dịch).
-  static String get usernameRule => tr('{p0} đến {p1} ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang',
+  static String get usernameRule => tr('{p0} đến {p1} ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang, bắt đầu bằng chữ hoặc số',
       {'p0': usernameMinLength, 'p1': usernameMaxLength});
 
   /// Lời báo tên đăng nhập không hợp lệ (đã dịch).
-  static String get usernameError => tr('Tên đăng nhập gồm {p0} đến {p1} ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang.',
+  static String get usernameError => tr('Tên đăng nhập gồm {p0} đến {p1} ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang, bắt đầu bằng chữ hoặc số.',
       {'p0': usernameMinLength, 'p1': usernameMaxLength});
+
+  /// Lời báo ngay dưới ô nhập khi tên đã gõ mà sai quy tắc; `null` khi còn để trống hoặc đã hợp lệ.
+  static String? usernameFieldError(String raw) =>
+      raw.trim().isEmpty || normalizeUsername(raw) != null ? null : usernameError;
 
   /// Chuẩn hóa tên đăng nhập (bỏ khoảng trắng đầu cuối, chữ thường); null nếu không hợp lệ.
   static String? normalizeUsername(String raw) {
@@ -198,6 +205,36 @@ abstract final class SettingsKey {
   static const sync = 'sync';
   static const serverUrl = 'serverUrl';
   static const sessionRejected = 'sessionRejected';
+  static const checks = 'checks';
+}
+
+/// Lời nhắc phòng quên mật khẩu và recovery key. Không chặn việc dùng app.
+abstract final class PreventionPolicy {
+  static const password = 'password';
+  static const recovery = 'recovery';
+  static const all = [password, recovery];
+
+  static const passwordEvery = Duration(days: 14);
+  static const recoveryEvery = Duration(days: 90);
+
+  /// Mốc mới hơn chừng này thì không cần ghi lại.
+  static const noteEvery = Duration(days: 1);
+
+  /// "Để sau" thì chừng này nữa mới hỏi lại.
+  static const snooze = Duration(days: 7);
+
+  static String snoozeKey(String what) => '${what}Snooze';
+
+  /// Lời nhắc đến hạn theo các mốc [checks], hoặc `null`. Chưa có mốc thì chưa nhắc.
+  static String? due(Map<String, DateTime> checks, DateTime now) {
+    for (final what in all) {
+      final last = checks[what];
+      final until = checks[snoozeKey(what)];
+      if (last == null || (until != null && now.isBefore(until))) continue;
+      if (now.difference(last) >= (what == password ? passwordEvery : recoveryEvery)) return what;
+    }
+    return null;
+  }
 }
 
 /// Giá trị ngôn ngữ (lưu trong settings.json).

@@ -1,4 +1,4 @@
-import type { Device, RecordChange, Store, User } from './store.ts';
+import type { Device, PasswordUpdate, RecordChange, Store, User, Verifier } from './store.ts';
 import { signAccess, verifyAccess } from './tokens.ts';
 import { fromBase64, pbkdf2, randomBytes, randomId, sha256, timingSafeEqual, toB64url, toBase64, toHex, utf8 } from './util.ts';
 import { ErrorCode } from './errors.ts';
@@ -13,6 +13,8 @@ export interface Config {
   registerCode?: string;
   /** Số tài khoản tối đa (bảo vệ hạn mức miễn phí của Cloudflare). Mặc định 200. */
   maxUsers?: number;
+  /** Thời gian chờ (giây) trước khi được đặt lại mật khẩu từ thiết bị còn kho. Chỉ máy chủ thử cục bộ đổi giá trị này. */
+  resetDelay?: number;
 }
 
 export interface Deps {
@@ -51,6 +53,9 @@ export const TERMS_VERSION = '2026-11-27';
 export const DEFAULT_MAX_USERS = 200;
 export const MIN_REGISTER_CODE = 12;
 export const MAX_DEVICES = 20; // mỗi tài khoản; vượt thì thiết bị lâu không dùng nhất bị gỡ
+/** Đặt lại mật khẩu từ thiết bị còn kho: chờ chừng này để chủ tài khoản kịp hủy, rồi có chừng này để hoàn tất. */
+export const RESET_DELAY = 48 * 3600;
+export const RESET_WINDOW = 7 * 24 * 3600;
 export const REGISTER_PER_IP = 10; // số lần đăng ký tối đa mỗi IP; quá thì khóa 1 giờ
 const REGISTER_LOCK = 3600;
 const MAX_JSON_BYTES = 8 * 1024;
@@ -88,8 +93,13 @@ const attemptKey = {
   ip: (ip: string) => `ip:${ipKey(ip)}`,
   login: (username: string) => `login:${username}`,
   register: (ip: string) => `reg:${ipKey(ip)}`,
+  // Khôi phục và đặt lại có bộ đếm riêng: dò các mã này không làm khóa việc đăng nhập bằng mật khẩu.
+  recoverIp: (ip: string) => `recover:ip:${ipKey(ip)}`,
+  recoverUser: (username: string) => `recover:user:${username}`,
+  resetIp: (ip: string) => `reset:ip:${ipKey(ip)}`,
+  resetUser: (username: string) => `reset:user:${username}`,
 };
-const isLoginKey = (key: string) => key.startsWith(attemptKey.login(''));
+const isAccountKey = (key: string) => [attemptKey.login(''), attemptKey.recoverUser(''), attemptKey.resetUser('')].some((p) => key.startsWith(p));
 
 /** Chuẩn hóa tên đăng nhập; null nếu không hợp lệ (3 đến 32 ký tự: chữ thường, số, dấu chấm, gạch dưới, gạch ngang). */
 export function normalizeUsername(v: unknown): string | null {
@@ -157,6 +167,23 @@ function parseHeader(v: unknown): { vaultId: string; json: string } | null {
   return utf8(json).length <= MAX_HEADER_BYTES ? { vaultId, json } : null;
 }
 
+const sortKeys = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys((v as Record<string, unknown>)[k])]));
+  return v;
+};
+
+/** Các khe mã khôi phục trong header (chuỗi JSON), ở dạng không phụ thuộc thứ tự: để biết chúng có đổi không. */
+function recoverySlots(headerJson: string): string {
+  const slots = (JSON.parse(headerJson) as { keyslots?: ({ type?: unknown } | null)[] }).keyslots ?? [];
+  return JSON.stringify(
+    slots
+      .filter((s) => s?.type === 'recovery')
+      .map((s) => JSON.stringify(sortKeys(s)))
+      .sort(),
+  );
+}
+
 /** authKey dạng base64 của đúng 32 byte; null nếu sai. */
 function parseKey(v: unknown): Uint8Array | null {
   const k = parseBlob(str(v, MAX_LEN.authKey));
@@ -169,6 +196,7 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
   const secret = utf8(config.tokenSecret);
   const registerCode = config.registerCode ?? '';
   const maxUsers = config.maxUsers && config.maxUsers > 0 ? config.maxUsers : DEFAULT_MAX_USERS;
+  const resetDelay = config.resetDelay !== undefined && config.resetDelay >= 0 ? config.resetDelay : RESET_DELAY;
 
   // ---------- Giới hạn tốc độ ----------
 
@@ -179,7 +207,7 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
     if (count === 1) await store.purgeAttempts(now() - ATTEMPT_TTL);
     // Từ lần thứ `max`: khóa LOCK_BASE giây, rồi gấp đôi mỗi lần, tối đa 15 phút.
     // Khóa theo tài khoản tối đa ACCOUNT_LOCK_MAX giây, theo IP tối đa LOCK_MAX giây.
-    const cap = isLoginKey(key) ? ACCOUNT_LOCK_MAX : LOCK_MAX;
+    const cap = isAccountKey(key) ? ACCOUNT_LOCK_MAX : LOCK_MAX;
     if (count >= max) await store.lockUntil(key, now() + Math.min(cap, LOCK_BASE * 2 ** (count - max)));
   }
 
@@ -241,8 +269,31 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
   }
 
   async function setKey(user: User, key: Uint8Array): Promise<void> {
+    const p = await passwordUpdate(key);
+    await store.setPassword(user.id, p.salt, p.pwHash, p.kdfIter);
+  }
+
+  async function makeVerifier(key: Uint8Array): Promise<Verifier> {
     const salt = randomBytes(SALT_BYTES);
-    await store.setPassword(user.id, salt, await pbkdf2(key, salt, KDF_ITERATIONS), KDF_ITERATIONS);
+    return { salt, hash: await pbkdf2(key, salt, KDF_ITERATIONS), iter: KDF_ITERATIONS };
+  }
+
+  async function passwordUpdate(key: Uint8Array): Promise<PasswordUpdate> {
+    const v = await makeVerifier(key);
+    return { salt: v.salt, pwHash: v.hash, kdfIter: v.iter };
+  }
+
+  /** Như [checkKey]: luôn chạy PBKDF2, kể cả khi chưa có mã kiểm tra. */
+  async function checkVerifier(v: Verifier | null | undefined, key: Uint8Array | null): Promise<boolean> {
+    const hash = await pbkdf2(key ?? new Uint8Array(KEY_BYTES), v?.salt ?? randomBytes(SALT_BYTES), v?.iter ?? KDF_ITERATIONS);
+    return !!v && !!key && v.hash.length === KEY_BYTES && timingSafeEqual(hash, v.hash);
+  }
+
+  /** Ai đó vừa chứng minh biết mật khẩu: yêu cầu đặt lại đang chờ không còn cần, hoặc không phải của chủ tài khoản. */
+  async function dropPendingReset(user: User): Promise<void> {
+    if (!user.pendingReset) return;
+    await store.clearReset(user.id);
+    user.pendingReset = null;
   }
 
   /**
@@ -263,6 +314,7 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
       return err(403, ErrorCode.wrongPassword, 'Mật khẩu hiện tại không đúng');
     }
     await store.clearAttempts(stored);
+    await dropPendingReset(user);
     return null;
   }
 
@@ -308,9 +360,15 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
 
     if ((await store.countUsers()) >= maxUsers) return err(403, ErrorCode.full, 'Máy chủ đã đủ số tài khoản cho phép');
 
+    // Tùy chọn: bật khôi phục bằng recovery key ngay khi tạo tài khoản.
+    const wantsRecovery = body?.recoveryAuthKey !== undefined;
+    const recoveryKey = parseKey(body?.recoveryAuthKey);
+    if (wantsRecovery && !recoveryKey) return err(400, ErrorCode.badRequest, 'recoveryAuthKey phải là base64 của 32 byte');
+
     const salt = randomBytes(SALT_BYTES);
     const user: User = { id: randomId(), username, salt, pwHash: await pbkdf2(key, salt, KDF_ITERATIONS), kdfIter: KDF_ITERATIONS, createdAt: now(), termsVersion: TERMS_VERSION, termsAt: now() };
     if (!(await store.createUser(user))) return err(409, ErrorCode.exists, 'Tên đăng nhập đã được dùng');
+    if (recoveryKey) await store.setRecovery(user.id, await makeVerifier(recoveryKey));
     return issueSession(user, str(body?.deviceName, MAX_LEN.deviceName) ?? DEFAULT_DEVICE_NAME);
   }
 
@@ -337,6 +395,7 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
       return err(401, ErrorCode.invalidCredentials, 'Tên đăng nhập hoặc mật khẩu không đúng');
     }
     await store.clearAttempts(stored);
+    await dropPendingReset(user);
     // Tài khoản tạo với số vòng cũ: băm lại ngay lúc biết authKey đúng.
     if (user.kdfIter !== KDF_ITERATIONS) await setKey(user, key);
     return issueSession(user, str(body?.deviceName, MAX_LEN.deviceName) ?? DEFAULT_DEVICE_NAME);
@@ -401,11 +460,13 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
     if (!v) return noVault();
     if (v.vaultId !== h.vaultId) return err(400, ErrorCode.badRequest, 'Header thuộc kho khác');
     const expected = Number(ifMatch.slice(2, -1));
-    if (!(await store.updateVaultHeader(user.id, expected, h.json))) return err(409, ErrorCode.conflict, 'Header đã bị thay đổi ở nơi khác');
+    // Mã kiểm tra recovery không được lệch với kho, kể cả khi app bản cũ đổi mã khôi phục.
+    const dropRecovery = !!user.recovery && recoverySlots(v.header) !== recoverySlots(h.json);
+    if (!(await store.updateVaultHeader(user.id, expected, h.json, dropRecovery))) return err(409, ErrorCode.conflict, 'Header đã bị thay đổi ở nơi khác');
     return json(200, { headerVersion: expected + 1 });
   }
 
-  async function changesSince({ url, user }: Ctx): Promise<Response> {
+  async function changesSince({ url, user, device }: Ctx): Promise<Response> {
     const since = Number(url.searchParams.get('since') ?? '0');
     const asked = Number(url.searchParams.get('limit') ?? String(PAGE_RECORDS));
     if (!Number.isSafeInteger(since) || since < 0 || !Number.isSafeInteger(asked) || asked < 1) return err(400, ErrorCode.badRequest, 'since hoặc limit không hợp lệ');
@@ -427,6 +488,8 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
       more: page.length < rows.length,
       headerVersion: v.headerVersion,
       keyEpoch: v.keyEpoch,
+      // Mọi thiết bị đang đồng bộ đều biết có yêu cầu đặt lại mật khẩu, để chủ tài khoản kịp hủy.
+      resetPending: await pendingInfo(user, device),
     });
   }
 
@@ -505,6 +568,197 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
     return noContent();
   }
 
+  // ---------- Khôi phục bằng recovery key ----------
+
+  async function recoveryStatus({ user }: Ctx): Promise<Response> {
+    return json(200, { enabled: !!user.recovery });
+  }
+
+  /** {authKey, recoveryAuthKey, header?, headerVersion?}: bật, hoặc đổi mã cùng lúc với header mang khe recovery mới. */
+  async function enableRecovery({ req, user }: Ctx): Promise<Response> {
+    const body = await readJson(req, MAX_HEADER_BYTES + JSON_OVERHEAD);
+    const key = parseKey(body?.recoveryAuthKey);
+    if (!key) return err(400, ErrorCode.badRequest, 'recoveryAuthKey phải là base64 của 32 byte');
+    const withHeader = body?.header !== undefined;
+    const h = withHeader ? parseHeader(body?.header) : null;
+    const expected = body?.headerVersion;
+    if (withHeader && (!h || !Number.isSafeInteger(expected))) return err(400, ErrorCode.badRequest, 'Header kho không hợp lệ');
+    const denied = await reauth(req, user, body?.authKey);
+    if (denied) return denied;
+    if (!h) {
+      await store.setRecovery(user.id, await makeVerifier(key));
+      return noContent();
+    }
+    const v = await store.getVaultMeta(user.id);
+    if (!v) return noVault();
+    if (v.vaultId !== h.vaultId) return err(400, ErrorCode.badRequest, 'Header thuộc kho khác');
+    if (!(await store.updateHeaderAndRecovery(user.id, expected as number, h.json, await makeVerifier(key)))) {
+      return err(409, ErrorCode.conflict, 'Header đã bị thay đổi ở nơi khác');
+    }
+    return noContent();
+  }
+
+  async function disableRecovery({ req, user }: Ctx): Promise<Response> {
+    const body = await readJson(req);
+    const denied = await reauth(req, user, body?.authKey);
+    if (denied) return denied;
+    await store.setRecovery(user.id, null);
+    return noContent();
+  }
+
+  const noRecovery = () => err(401, ErrorCode.invalidRecovery, 'Không xác nhận được tên đăng nhập và mã khôi phục');
+
+  /**
+   * Kiểm tra tên đăng nhập và mã dẫn xuất từ recovery key. Tài khoản không tồn tại, chưa bật khôi phục và mã sai cho
+   * cùng một phản hồi.
+   */
+  async function proveRecovery(req: Request, body: Record<string, unknown> | null): Promise<User | Response> {
+    const ip = clientIp(req);
+    if (!ip) return noClientIp();
+    const rawName = str(body?.username);
+    if (!rawName || !str(body?.recoveryAuthKey, MAX_LEN.authKey)) return err(400, ErrorCode.badRequest, 'Thiếu tên đăng nhập hoặc mã khôi phục');
+    const username = normalizeUsername(rawName);
+    const user = username ? await store.userByUsername(username) : null;
+    const checks: [string, number][] = [[attemptKey.recoverIp(ip), MAX_FAILURES_IP]];
+    if (user) checks.push([attemptKey.recoverUser(user.username), MAX_FAILURES_USER]);
+    const { locked, stored } = await checkLocks(checks.map(([k]) => k));
+    if (locked) return locked;
+    if (!(await checkVerifier(user?.recovery, parseKey(body?.recoveryAuthKey))) || !user) {
+      for (const [k, max] of checks) await recordFailure(k, max);
+      return noRecovery();
+    }
+    await store.clearAttempts(stored);
+    return user;
+  }
+
+  async function recoverBegin(req: Request): Promise<Response> {
+    const user = await proveRecovery(req, await readJson(req));
+    if (user instanceof Response) return user;
+    const v = await store.getVaultMeta(user.id);
+    if (!v) return noVault();
+    return json(200, { vaultId: v.vaultId, header: JSON.parse(v.header), headerVersion: v.headerVersion });
+  }
+
+  async function recoverComplete(req: Request): Promise<Response> {
+    const body = await readJson(req, MAX_HEADER_BYTES + 2 * JSON_OVERHEAD);
+    const next = parseKey(body?.newAuthKey);
+    const nextRecovery = parseKey(body?.newRecoveryAuthKey);
+    const h = parseHeader(body?.header);
+    const expected = body?.headerVersion;
+    if (!next || !nextRecovery || !h || !Number.isSafeInteger(expected)) return err(400, ErrorCode.badRequest, 'Dữ liệu đặt lại không hợp lệ');
+    const user = await proveRecovery(req, body);
+    if (user instanceof Response) return user;
+    const v = await store.getVaultMeta(user.id);
+    if (!v) return noVault();
+    if (v.vaultId !== h.vaultId) return err(400, ErrorCode.badRequest, 'Header thuộc kho khác');
+    const done = await store.completeRecovery(user.id, user.recovery!.hash, expected as number, h.json, await passwordUpdate(next), await makeVerifier(nextRecovery));
+    if (!done) return err(409, ErrorCode.conflict, 'Header đã bị thay đổi ở nơi khác');
+    await store.clearAttempts([attemptKey.login(user.username)]);
+    return issueSession(user, str(body?.deviceName, MAX_LEN.deviceName) ?? DEFAULT_DEVICE_NAME);
+  }
+
+  // ---------- Đặt lại mật khẩu từ thiết bị còn mở được kho ----------
+
+  /** Yêu cầu đang chờ còn hiệu lực: chưa quá hạn và thiết bị gửi nó chưa bị gỡ, đăng xuất hay hết phiên. */
+  async function pendingInfo(user: User, current: Device) {
+    const p = user.pendingReset;
+    if (!p || now() >= p.readyAt + RESET_WINDOW) return null;
+    const by = p.deviceId === current.id ? current : await store.deviceById(p.deviceId);
+    if (!by || by.revoked || by.userId !== user.id || by.expiresAt <= now() || by.createdAt + REFRESH_TTL <= now()) return null;
+    return { own: by.id === current.id, deviceName: by.name, requestedAt: p.requestedAt, readyAt: p.readyAt, expiresAt: p.readyAt + RESET_WINDOW };
+  }
+
+  /** Thiết bị có vault key của kho không. Đòi thêm điều này ngoài token: token bị lộ không đủ để chiếm tài khoản. */
+  async function proveVault(req: Request, user: User, raw: unknown): Promise<Response | null> {
+    const ip = clientIp(req);
+    if (!ip) return noClientIp();
+    if (!user.vaultReset) return err(409, ErrorCode.resetUnavailable, 'Tài khoản này chưa dùng được đặt lại từ thiết bị còn kho');
+    const checks: [string, number][] = [
+      [attemptKey.resetIp(ip), MAX_FAILURES_IP],
+      [attemptKey.resetUser(user.username), MAX_FAILURES_USER],
+    ];
+    const { locked, stored } = await checkLocks(checks.map(([k]) => k));
+    if (locked) return locked;
+    if (!(await checkVerifier(user.vaultReset, parseKey(raw)))) {
+      for (const [k, max] of checks) await recordFailure(k, max);
+      return err(403, ErrorCode.invalidResetProof, 'Thiết bị này không chứng minh được đang giữ kho của tài khoản');
+    }
+    await store.clearAttempts(stored);
+    return null;
+  }
+
+  async function resetStatus({ user, device }: Ctx): Promise<Response> {
+    return json(200, { registered: !!user.vaultReset, off: !!user.resetOff, now: now(), pending: await pendingInfo(user, device) });
+  }
+
+  async function enableReset({ req, user }: Ctx): Promise<Response> {
+    const body = await readJson(req);
+    const key = parseKey(body?.resetAuthKey);
+    if (!key) return err(400, ErrorCode.badRequest, 'resetAuthKey phải là base64 của 32 byte');
+    const denied = await reauth(req, user, body?.authKey);
+    if (denied) return denied;
+    await store.setVaultReset(user.id, await makeVerifier(key), false);
+    return noContent();
+  }
+
+  async function disableReset({ req, user }: Ctx): Promise<Response> {
+    const body = await readJson(req);
+    const denied = await reauth(req, user, body?.authKey);
+    if (denied) return denied;
+    await store.setVaultReset(user.id, null, true);
+    return noContent();
+  }
+
+  async function requestReset({ req, user, device }: Ctx): Promise<Response> {
+    const body = await readJson(req);
+    const denied = await proveVault(req, user, body?.resetAuthKey);
+    if (denied) return denied;
+    const taken = () => err(409, ErrorCode.resetPending, 'Đang có yêu cầu đặt lại từ thiết bị khác');
+    const live = await pendingInfo(user, device);
+    // Gửi lại từ cùng thiết bị không dời thời điểm đã hẹn.
+    if (live) return live.own ? json(200, { readyAt: live.readyAt, expiresAt: live.expiresAt, now: now() }) : taken();
+    const t = now();
+    const readyAt = t + resetDelay;
+    if (device.createdAt + REFRESH_TTL <= readyAt) return err(409, ErrorCode.sessionTooShort, 'Phiên đăng nhập sẽ hết hạn trước khi hết thời gian chờ');
+    if (!(await store.startReset(user.id, user.pendingReset?.deviceId ?? null, { deviceId: device.id, requestedAt: t, readyAt }))) return taken();
+    return json(200, { readyAt, expiresAt: readyAt + RESET_WINDOW, now: t });
+  }
+
+  /** Hủy bằng mật khẩu (từ thiết bị bất kỳ), hoặc bằng chính thiết bị đã gửi yêu cầu. */
+  async function cancelReset({ req, user, device }: Ctx): Promise<Response> {
+    const body = await readJson(req);
+    if (body?.authKey !== undefined) {
+      const denied = await reauth(req, user, body.authKey);
+      return denied ?? noContent();
+    }
+    const denied = await proveVault(req, user, body?.resetAuthKey);
+    if (denied) return denied;
+    if (user.pendingReset && user.pendingReset.deviceId !== device.id) return err(403, ErrorCode.forbidden, 'Cần mật khẩu để hủy yêu cầu của thiết bị khác');
+    await store.clearReset(user.id);
+    return noContent();
+  }
+
+  async function completeReset({ req, user, device }: Ctx): Promise<Response> {
+    const body = await readJson(req, MAX_HEADER_BYTES + 2 * JSON_OVERHEAD);
+    const next = parseKey(body?.newAuthKey);
+    const h = parseHeader(body?.header);
+    const expected = body?.headerVersion;
+    if (!next || !h || !Number.isSafeInteger(expected)) return err(400, ErrorCode.badRequest, 'Dữ liệu đặt lại không hợp lệ');
+    const denied = await proveVault(req, user, body?.resetAuthKey);
+    if (denied) return denied;
+    const live = await pendingInfo(user, device);
+    if (!live?.own) return err(409, ErrorCode.noReset, 'Không có yêu cầu đặt lại còn hiệu lực của thiết bị này');
+    if (now() < live.readyAt) return err(409, ErrorCode.resetNotReady, 'Chưa hết thời gian chờ', { readyAt: live.readyAt, now: now() });
+    const v = await store.getVaultMeta(user.id);
+    if (!v) return noVault();
+    if (v.vaultId !== h.vaultId) return err(400, ErrorCode.badRequest, 'Header thuộc kho khác');
+    const dropRecovery = !!user.recovery && recoverySlots(v.header) !== recoverySlots(h.json);
+    const done = await store.completeReset(user.id, user.pendingReset!, expected as number, h.json, await passwordUpdate(next), dropRecovery);
+    if (!done) return err(409, ErrorCode.conflict, 'Header đã bị thay đổi ở nơi khác');
+    await store.clearAttempts([attemptKey.login(user.username)]);
+    return noContent();
+  }
+
   // ---------- Bảng route ----------
 
   async function home(req: Request): Promise<Response> {
@@ -519,6 +773,8 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
     { method: 'POST', path: '/auth/register', run: register },
     { method: 'POST', path: '/auth/login', run: login },
     { method: 'POST', path: '/auth/refresh', run: refresh },
+    { method: 'POST', path: '/auth/recover/begin', run: recoverBegin },
+    { method: 'POST', path: '/auth/recover/complete', run: recoverComplete },
   ];
 
   /**
@@ -528,6 +784,15 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
   const userRoutes: UserRoute[] = [
     { method: 'POST', path: '/auth/logout', run: logout },
     { method: 'POST', path: '/auth/password', run: changePassword },
+    { method: 'GET', path: '/auth/recovery', run: recoveryStatus },
+    { method: 'PUT', path: '/auth/recovery', run: enableRecovery },
+    { method: 'DELETE', path: '/auth/recovery', run: disableRecovery },
+    { method: 'GET', path: '/auth/vault-reset', run: resetStatus },
+    { method: 'PUT', path: '/auth/vault-reset', run: enableReset },
+    { method: 'DELETE', path: '/auth/vault-reset', run: disableReset },
+    { method: 'POST', path: '/auth/vault-reset/request', run: requestReset },
+    { method: 'POST', path: '/auth/vault-reset/cancel', run: cancelReset },
+    { method: 'POST', path: '/auth/vault-reset/complete', run: completeReset },
     { method: 'DELETE', path: '/account', run: deleteAccount },
     { method: 'GET', path: '/devices', run: listDevices },
     { method: 'DELETE', path: '/devices/', run: revokeDevice },

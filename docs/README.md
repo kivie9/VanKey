@@ -2,10 +2,11 @@
 
 | Folder | For | Contents |
 |---|---|---|
-| [guide/](guide/) | End users (in Vietnamese) | [Quick guide](guide/user-guide.md), [printable recovery sheet](guide/recovery-sheet.md) |
+| [guide/](guide/) | End users (in Vietnamese) | [Quick guide](guide/user-guide.md), [forgotten password](guide/forgot-password.md) ([English](guide/forgot-password.en.md)), [printable recovery sheet](guide/recovery-sheet.md) |
 | [technical/](technical/) | Developers and reviewers | [Vault file format](technical/vault-format.md), [per-item sync](technical/sync.md), [threat model](technical/threat-model.md), [core API](technical/core-api.md), [design system](technical/design-system.md), [design decisions](technical/decisions.md) |
 | [operations/](operations/) | The person who publishes and runs VanKey | [Operations notes](operations/operations-notes.md), [Google Drive setup](operations/google-drive-setup.md) |
 | [project/](project/) | Current state | [Status](project/STATUS.md), [Changelog](project/CHANGELOG.md) |
+| [testing/](testing/) | AI agents asked to test VanKey (in Vietnamese) | [Test plan](testing/ai-test-plan.md) |
 
 Also here:
 - [SECURITY.md](SECURITY.md): how to report a vulnerability.

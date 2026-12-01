@@ -125,6 +125,34 @@ This means a slot **cannot be copied into another vault** (different `vaultId`),
 ### 5.3 Unknown slots
 A slot with an unknown `type` (added by a newer app version) is **ignored when opening and preserved when writing back**; it does not need valid `kdf`/`wrap`. Unknown fields at the top level of the header are also preserved.
 
+### 5.4 `slotsMac` (authenticating the key slots)
+
+The server copy of the header is not covered by any encryption, so anyone with an access token can replace it. A device must not take key slots from the server unless whoever wrote them had the vault key; otherwise one bad header could leave the local vault unopenable with the right password.
+
+```
+macKey   = HKDF-SHA256(ikm = vault_key, salt = empty, info = "vankey/slots-mac/v1")
+message  = UTF-8("vankey/slots/v1|<vaultId>|<slotsRev>|") || canonical(keyslots)
+slotsMac = base64(HMAC-SHA256(macKey, message))
+```
+
+`canonical` is JSON without whitespace, object keys sorted by code unit, slots (including unknown types) sorted by `type`, then `id`. Test vector: `app/test/core/vault/slots_mac_test.dart`.
+
+The MAC is rewritten on every slot change. Rules for a header taken from the VanKey server (a `.vkv` file from Drive or folder sync is already authenticated by its AAD):
+
+| Server slots | `slotsMac` | Server `slotsRev` | Action |
+|---|---|---|---|
+| Same as local | Missing or different | Not higher | Push the signed local header |
+| Same as local | Valid | Higher | Take the revision and MAC |
+| Different | Any | Lower | Keep local slots and push them |
+| Different | Valid | Higher | Adopt |
+| Different | Valid | Equal | Keep local (two devices changed slots separately) |
+| Different | Missing or invalid | Equal or higher | Neither adopt nor overwrite; keep syncing items and warn. The user can repair from a device: it signs its own slots with a higher `slotsRev` |
+
+- A vault read from a local file gets a missing or stale `slotsMac` added when it is opened.
+- Opening from a **server** header (new device): an invalid MAC is refused. A missing MAC is accepted, but the device marks the header `slotsUnverified` (local only) and does not sign those slots until it receives a valid MAC or changes the slots itself. Otherwise someone could strip the MAC, damage the recovery slot and have a new device sign it.
+- Reconnecting a local vault: an invalid MAC is refused; a missing MAC is accepted only if the recovery slot equals the local one.
+- Older apps keep unknown header fields, so after they change a slot the old MAC no longer matches. **All devices must be updated.**
+
 ---
 
 ## 6. Data inside (after decryption)
@@ -195,7 +223,8 @@ No compression (simpler, avoids compression attacks). The header has room to add
 | No `base`, both exist and differ | larger `hlc` wins, record a conflict |
 | Tombstone against an edit | larger `hlc` wins (an edit after a deletion keeps the edit), **no** conflict recorded |
 
-- **Resolving a conflict:** the user chooses to keep their own version or the server's; the result is a **new version** (HLC greater than both) so that on the next sync every device receives it.
+- **Resolving a conflict:** the user chooses to keep their own version or the server's. Choosing the version that lost creates a **new version** (HLC greater than both) so that on the next sync every device receives it. Choosing the version that already won only dismisses the conflict, so later edits are not overwritten.
+- **Unresolved conflicts are kept** (`pendingConflicts`): later syncs add to the list and never replace it. An entry is dropped only when the item is permanently deleted or its current content equals the losing version. The device that merged stores the list in `conflicts.bin`, encrypted like a vault file with the vault key and without a `.bak` copy. It is not synced; it survives locking and restarts and is deleted with the vault.
 - `groups`: union of both sides (deleting groups is not tracked yet).
 - **Properties verified by random testing** (500 scenarios, `test/core/vault/merge_test.dart`): commutativity (swapping local/remote gives the same result and the same conflict set), convergence (merging the result again with either side changes nothing), and no item loss when there is no newer tombstone.
 

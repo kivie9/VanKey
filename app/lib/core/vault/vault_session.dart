@@ -5,7 +5,9 @@ import '../crypto/kdf.dart';
 import '../crypto/keyslot.dart';
 import '../crypto/recovery_key.dart';
 import '../errors.dart';
+import '../sync/account_api.dart';
 import 'record_codec.dart';
+import 'slots_mac.dart';
 import 'vault_file.dart';
 
 /// Phiên làm việc với một kho đã mở: giữ vault key trong bộ nhớ và cho phép lưu lại.
@@ -84,7 +86,9 @@ final class VaultSession {
       updatedAt: DateTime.now().toUtc(),
       slots: [passSlot, recSlot],
     );
-    return (VaultSession._(header, vaultKey, initialPayload ?? <String, dynamic>{}, slots, rnd), recovery);
+    final session = VaultSession._(header, vaultKey, initialPayload ?? <String, dynamic>{}, slots, rnd);
+    await session._signSlots();
+    return (session, recovery);
   }
 
   static Future<VaultSession> openWithPassphrase(
@@ -110,6 +114,8 @@ final class VaultSession {
   }
 
   /// Mở từ **header** tải về từ máy chủ (đồng bộ theo từng mục). [payload] còn trống: gọi đồng bộ để lấy dữ liệu.
+  /// Header có `slotsMac` sai → [UntrustedSlotsException]. Header không có MAC (tài khoản chưa được máy nào nâng cấp)
+  /// vẫn mở được, nhưng phiên này không tự ký các khe đó.
   static Future<VaultSession> openHeaderWithPassphrase(
     Map<String, dynamic> headerJson,
     String passphrase, {
@@ -118,7 +124,7 @@ final class VaultSession {
   }) async {
     final header = VaultHeader.fromJson(headerJson);
     final slots = _makeSlots(kdf, random);
-    return VaultSession._(header, await _unwrapPassphrase(header, slots, passphrase), <String, dynamic>{}, slots, random);
+    return _fromServerHeader(VaultSession._(header, await _unwrapPassphrase(header, slots, passphrase), <String, dynamic>{}, slots, random));
   }
 
   static Future<VaultSession> openHeaderWithRecoveryKey(
@@ -129,7 +135,20 @@ final class VaultSession {
   }) async {
     final header = VaultHeader.fromJson(headerJson);
     final slots = _makeSlots(kdf, random);
-    return VaultSession._(header, await _unwrapRecovery(header, slots, recoveryKey), <String, dynamic>{}, slots, random);
+    return _fromServerHeader(VaultSession._(header, await _unwrapRecovery(header, slots, recoveryKey), <String, dynamic>{}, slots, random));
+  }
+
+  static Future<VaultSession> _fromServerHeader(VaultSession session) async {
+    switch (await session.checkSlots(session._header)) {
+      case SlotsTrust.valid:
+        break;
+      case SlotsTrust.missing:
+        session._header = session._header.copyWith(extra: {...session._header.extra, SlotsMac.unverifiedField: true});
+      case SlotsTrust.invalid:
+        session.close();
+        throw const UntrustedSlotsException();
+    }
+    return session;
   }
 
   static Future<Uint8List> _unwrapPassphrase(VaultHeader header, KeySlots slots, String passphrase) async {
@@ -171,7 +190,13 @@ final class VaultSession {
   static Future<VaultSession> _finishOpen(ParsedVaultFile file, Uint8List key, KeySlots slots, RandomSource? random) async {
     try {
       final payload = await VaultFileCodec.decrypt(file, key);
-      return VaultSession._(file.header, key, payload, slots, random);
+      final session = VaultSession._(file.header, key, payload, slots, random);
+      // File đã được xác thực bằng vault key (header là AAD), nên khe khóa trong đó do người có khóa ghi ra: thêm
+      // MAC cho kho cũ, hoặc làm mới MAC bị bản app cũ để lại sau khi đổi khe.
+      if (file.header.extra[SlotsMac.unverifiedField] != true && await session.checkSlots(file.header) != SlotsTrust.valid) {
+        await session._signSlots();
+      }
+      return session;
     } catch (_) {
       key.fillRange(0, key.length, 0);
       rethrow;
@@ -179,6 +204,26 @@ final class VaultSession {
   }
 
   Map<String, dynamic> _bumped() => {..._header.extra, 'slotsRev': _header.slotsRev + 1};
+
+  /// Ký lại bộ khe khóa đang giữ. Gọi sau mỗi lần đổi khe.
+  Future<void> _signSlots() async {
+    final macKey = await _subKey(SlotsMac.info);
+    final header = _header;
+    final mac = await SlotsMac.compute(macKey, header);
+    _ensureOpen();
+    _header = header.copyWith(extra: {...header.extra, SlotsMac.field: mac}..remove(SlotsMac.unverifiedField));
+  }
+
+  /// `slotsMac` của [header] có do người giữ vault key này tạo ra không.
+  Future<SlotsTrust> checkSlots(VaultHeader header) async {
+    final given = header.extra[SlotsMac.field];
+    if (given == null) return SlotsTrust.missing;
+    final expected = await SlotsMac.compute(await _subKey(SlotsMac.info), header);
+    return given is String && SlotsMac.equal(given, expected) ? SlotsTrust.valid : SlotsTrust.invalid;
+  }
+
+  /// Header gửi lên nơi đồng bộ (bỏ phần đánh dấu chỉ dùng trên máy này).
+  Map<String, dynamic> get serverHeaderJson => _header.toJson()..remove(SlotsMac.unverifiedField);
 
   /// Giải mã bản kho từ máy khác (cùng kho) bằng khóa đang giữ. Dùng khi đồng bộ.
   /// Sai kho → [CorruptVaultException]; khóa đã bị xoay hoặc file bị sửa → [AuthenticationFailedException].
@@ -252,14 +297,63 @@ final class VaultSession {
     return _withKey((key) => VaultFileCodec.encode(header: _header, vaultKey: key, payload: data, random: _random));
   }
 
-  /// Nhận các khe khóa từ bản từ xa nếu chúng mới hơn (đã đổi mật khẩu/mã khôi phục ở máy khác).
-  /// [includeSame]: nhận cả khi cùng phiên bản (hai máy đổi riêng rẽ). Chỉ dùng sau khi đã kiểm tra bản từ xa
-  /// bọc đúng vault key này.
-  void adoptSlotsFrom(VaultHeader remote, {bool includeSame = false}) {
+  /// Đối chiếu khe khóa của máy này với bản từ xa, và nhận bản từ xa nếu nó mới hơn (đã đổi mật khẩu hoặc mã khôi
+  /// phục ở máy khác).
+  ///
+  /// [authenticated]: bản từ xa đã được xác thực bằng cách khác (cả file `.vkv` giải mã được bằng vault key này, hoặc
+  /// người gọi tự kiểm tra). Không đặt thì chỉ nhận khe có `slotsMac` đúng.
+  /// [includeSame]: nhận cả khi cùng phiên bản (hai máy đổi riêng rẽ). Chỉ dùng sau khi đã kiểm tra bản từ xa bọc
+  /// đúng vault key này.
+  Future<SlotsSync> adoptSlotsFrom(VaultHeader remote, {bool includeSame = false, bool authenticated = false}) async {
     _ensureOpen();
-    if (remote.slotsRev > _header.slotsRev || (includeSame && remote.slotsRev == _header.slotsRev)) {
-      _header = _header.copyWith(slots: remote.slots, unknownSlots: remote.unknownSlots, extra: {..._header.extra, 'slotsRev': remote.slotsRev});
+    final trusted = authenticated || await checkSlots(remote) == SlotsTrust.valid;
+    final mineSigned = await checkSlots(_header) == SlotsTrust.valid;
+    _ensureOpen(); // phiên có thể đã đóng trong lúc chờ
+    final ahead = _header.slotsRev > remote.slotsRev;
+    final remoteHigher = remote.slotsRev > _header.slotsRev;
+
+    if (SlotsMac.canonical(_header) == SlotsMac.canonical(remote)) {
+      if (ahead) return SlotsSync.push;
+      // Khe giống hệt nên ghi đè không mất gì: MAC trên nơi đồng bộ thiếu hoặc sai thì đưa bản đã ký lên.
+      if (!remoteHigher && mineSigned && !authenticated && remote.extra[SlotsMac.field] != _header.extra[SlotsMac.field]) {
+        return SlotsSync.push;
+      }
+      if (trusted && (remoteHigher || _header.extra[SlotsMac.unverifiedField] == true)) {
+        await _takeSlots(remote, authenticated: authenticated);
+        return SlotsSync.adopted;
+      }
+      return SlotsSync.unchanged;
     }
+
+    // Khe của máy này là thật. Bản từ xa cũ hơn thì ghi đè không mất gì, dù nó có MAC hay không.
+    if (ahead) return SlotsSync.push;
+    if (!trusted) return SlotsSync.untrusted;
+    if (remoteHigher || includeSame) {
+      await _takeSlots(remote, authenticated: authenticated);
+      return SlotsSync.adopted;
+    }
+    return SlotsSync.unchanged;
+  }
+
+  Future<void> _takeSlots(VaultHeader remote, {required bool authenticated}) async {
+    final extra = {..._header.extra, 'slotsRev': remote.slotsRev}
+      ..remove(SlotsMac.unverifiedField)
+      ..remove(SlotsMac.field);
+    final mac = remote.extra[SlotsMac.field];
+    if (!authenticated && mac != null) extra[SlotsMac.field] = mac;
+    _header = _header.copyWith(slots: remote.slots, unknownSlots: remote.unknownSlots, extra: extra);
+    if (authenticated) await _signSlots();
+  }
+
+  /// Người dùng chọn ghi đè khe khóa trên máy chủ bằng khe của máy này: ký lại với số phiên bản cao hơn bản trên máy
+  /// chủ để mọi máy khác nhận. [remoteRev] bị chặn trên để một số vô lý không làm tràn.
+  Future<void> outrankSlots(int remoteRev) async {
+    _ensureOpen();
+    const cap = 1 << 40;
+    final other = remoteRev < 0 ? 0 : (remoteRev > cap ? cap : remoteRev);
+    final next = (other > _header.slotsRev ? other : _header.slotsRev) + 1;
+    _header = _header.copyWith(extra: {..._header.extra, 'slotsRev': next});
+    await _signSlots();
   }
 
   int get slotsRev => _header.slotsRev;
@@ -292,12 +386,17 @@ final class VaultSession {
       ],
       extra: _bumped(),
     );
+    await _signSlots();
   }
 
-  /// Tạo recovery key mới và **vô hiệu** recovery key cũ.
-  Future<RecoveryKey> regenerateRecoveryKey() async {
+  /// Mã chứng minh với máy chủ rằng thiết bị này mở được kho, để đặt lại mật khẩu tài khoản. Không suy ra được vault key.
+  Future<String> resetAuthKey(String username) =>
+      _withKey((key) => AccountKeys.derive(key, saltLabel: AccountKeys.resetSaltLabel, info: AccountKeys.resetInfo, username: username));
+
+  /// Tạo recovery key mới và **vô hiệu** recovery key cũ. [use]: dùng đúng khóa này (người dùng đã lưu nó).
+  Future<RecoveryKey> regenerateRecoveryKey([RecoveryKey? use]) async {
     _ensureOpen();
-    final rec = RecoveryKey.generate(_random);
+    final rec = use ?? RecoveryKey.generate(_random);
     final fresh = await _withKey((key) => _slots.createRecovery(vaultKey: key, vaultId: vaultId, recoveryKey: rec));
     _header = _header.copyWith(
       slots: [
@@ -307,6 +406,7 @@ final class VaultSession {
       ],
       extra: _bumped(),
     );
+    await _signSlots();
     return rec;
   }
 
@@ -323,6 +423,7 @@ final class VaultSession {
     _dropSubKeys();
     fresh.fillRange(0, fresh.length, 0);
     _header = _header.copyWith(slots: [passSlot, recSlot], extra: _bumped());
+    await _signSlots();
     return rec;
   }
 

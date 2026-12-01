@@ -75,3 +75,6 @@ server/node_modules/
 server/.wrangler/
 server/.dev.vars
 server/public/
+
+# Báo cáo test do AI tạo (có thể kèm ảnh, log)
+docs/testing/reports/

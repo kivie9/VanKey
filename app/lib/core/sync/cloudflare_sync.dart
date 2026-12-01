@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 
 import '../crypto/kdf.dart';
 import '../crypto/passphrase.dart';
+import 'account_api.dart';
 import 'record_sync.dart';
 import 'sync_provider.dart';
 import 'unlock_remote.dart';
@@ -90,6 +91,20 @@ abstract final class ApiErrorCode {
   static const invalidCredentials = 'invalid_credentials';
   static const wrongPassword = 'wrong_password';
   static const noVault = 'no_vault';
+  static const notFound = 'not_found';
+  static const conflict = 'conflict';
+  static const invalidRecovery = 'invalid_recovery';
+  static const invalidResetProof = 'invalid_reset_proof';
+  static const resetUnavailable = 'reset_unavailable';
+  static const resetPending = 'reset_pending';
+  static const resetNotReady = 'reset_not_ready';
+  static const noReset = 'no_reset';
+  static const sessionTooShort = 'session_too_short';
+
+  static const all = [
+    invalidCredentials, wrongPassword, noVault, notFound, conflict, invalidRecovery, invalidResetProof, resetUnavailable,
+    resetPending, resetNotReady, noReset, sessionTooShort,
+  ];
 }
 
 final class CloudflareApiException implements Exception {
@@ -266,6 +281,35 @@ final class CloudflareApi {
   Future<CloudflareSession> login(String baseUrl, String username, String authKey, String deviceName) =>
       _auth(baseUrl, '/auth/login', {'username': username, 'authKey': authKey, 'deviceName': deviceName});
 
+  /// Khôi phục bằng recovery key, bước 1: máy chủ xác nhận mã rồi trả header kho.
+  Future<RecoveryBegin> recoverBegin(String baseUrl, String username, String recoveryAuthKey) async {
+    final (status, body, _) = await send('POST', baseUrl, '/auth/recover/begin', json: {'username': username, 'recoveryAuthKey': recoveryAuthKey});
+    if (status != 200) throw _apiError(status, body);
+    final j = jsonDecode(utf8.decode(body)) as Map<String, dynamic>;
+    return RecoveryBegin(header: j['header'] as Map<String, dynamic>, headerVersion: j['headerVersion'] as int);
+  }
+
+  /// Bước 2: thay mật khẩu, mã khôi phục và header cùng lúc. Trả về phiên mới; mọi phiên cũ bị gỡ.
+  Future<CloudflareSession> recoverComplete(
+    String baseUrl, {
+    required String username,
+    required String recoveryAuthKey,
+    required String newAuthKey,
+    required String newRecoveryAuthKey,
+    required Map<String, dynamic> header,
+    required int headerVersion,
+    required String deviceName,
+  }) =>
+      _auth(baseUrl, '/auth/recover/complete', {
+        'username': username,
+        'recoveryAuthKey': recoveryAuthKey,
+        'newAuthKey': newAuthKey,
+        'newRecoveryAuthKey': newRecoveryAuthKey,
+        'header': header,
+        'headerVersion': headerVersion,
+        'deviceName': deviceName,
+      });
+
   /// Xoay vòng refresh token. Máy chủ trả 401 nếu thiết bị đã bị gỡ hoặc token hết hạn.
   Future<CloudflareSession> refresh(CloudflareSession s) async {
     final (status, body, _) = await send('POST', s.baseUrl, '/auth/refresh', json: {'refreshToken': s.refreshToken});
@@ -413,6 +457,57 @@ final class CloudflareSync implements RecordStore, UnlockRemote {
   /// Xóa hẳn tài khoản, kho trên máy chủ và mọi thiết bị. Không hoàn tác được.
   Future<void> deleteAccount(String authKey) => _account('DELETE', '/account', {'authKey': authKey});
 
+  /// Gọi một thao tác tài khoản có trả dữ liệu. 403 là lỗi của thao tác (sai mật khẩu, sai mã), không phải mất phiên.
+  Future<Map<String, dynamic>> _accountJson(String method, String path, [Map<String, Object?>? json]) async {
+    await _ensureFresh();
+    var r = await api.send(method, _session.baseUrl, path, token: _session.accessToken, json: json);
+    if (r.$1 == 401) {
+      await _refresh();
+      r = await api.send(method, _session.baseUrl, path, token: _session.accessToken, json: json);
+    }
+    if (r.$1 == 204) return const {};
+    if (r.$1 == 200) return _object(r.$2);
+    if (r.$1 == 401) throw const SyncAuthException('Phiên đăng nhập không còn hiệu lực. Đăng nhập lại.');
+    throw api._apiError(r.$1, r.$2);
+  }
+
+  // ---- Khôi phục bằng recovery key ----
+
+  Future<bool> recoveryEnabled() async => (await _accountJson('GET', '/auth/recovery'))['enabled'] == true;
+
+  /// Bật, hoặc đổi mã. Có [header] thì header và mã được đổi cùng lúc, chỉ khi header đang ở [headerVersion].
+  Future<void> enableRecovery(String authKey, String recoveryAuthKey, {Map<String, dynamic>? header, int? headerVersion}) => _account('PUT', '/auth/recovery', {
+        'authKey': authKey,
+        'recoveryAuthKey': recoveryAuthKey,
+        'header': ?header,
+        'headerVersion': ?headerVersion,
+      });
+
+  Future<void> disableRecovery(String authKey) => _account('DELETE', '/auth/recovery', {'authKey': authKey});
+
+  // ---- Đặt lại từ thiết bị còn kho ----
+
+  Future<ResetStatus> resetStatus() async {
+    final j = await _accountJson('GET', '/auth/vault-reset');
+    return ResetStatus(registered: j['registered'] == true, off: j['off'] == true, pending: ResetPending.fromJson(j['pending']));
+  }
+
+  Future<void> enableReset(String authKey, String resetAuthKey) => _account('PUT', '/auth/vault-reset', {'authKey': authKey, 'resetAuthKey': resetAuthKey});
+
+  Future<void> disableReset(String authKey) => _account('DELETE', '/auth/vault-reset', {'authKey': authKey});
+
+  Future<ResetPending> requestReset(String resetAuthKey) async {
+    final j = await _accountJson('POST', '/auth/vault-reset/request', {'resetAuthKey': resetAuthKey});
+    return ResetPending(own: true, deviceName: '', readyAt: ResetPending.time(j['readyAt']), expiresAt: ResetPending.time(j['expiresAt']));
+  }
+
+  /// Hủy bằng mật khẩu ([authKey]), hoặc từ chính thiết bị đã gửi yêu cầu ([resetAuthKey]).
+  Future<void> cancelReset({String? authKey, String? resetAuthKey}) =>
+      _account('POST', '/auth/vault-reset/cancel', {'authKey': ?authKey, 'resetAuthKey': ?resetAuthKey});
+
+  Future<void> completeReset({required String resetAuthKey, required String newAuthKey, required Map<String, dynamic> header, required int headerVersion}) =>
+      _account('POST', '/auth/vault-reset/complete', {'resetAuthKey': resetAuthKey, 'newAuthKey': newAuthKey, 'header': header, 'headerVersion': headerVersion});
+
   Map<String, dynamic> _object(Uint8List body) {
     try {
       return jsonDecode(utf8.decode(body)) as Map<String, dynamic>;
@@ -480,6 +575,7 @@ final class CloudflareSync implements RecordStore, UnlockRemote {
       ],
       next: j['next'] as int,
       more: j['more'] == true,
+      resetPending: ResetPending.fromJson(j['resetPending']),
     );
   }
 

@@ -25,7 +25,7 @@ class _NewPasswordDialogState extends State<_NewPasswordDialog> {
     return _PasswordPage(
       title: tr('Đặt mật khẩu'),
       note: tr(
-        'Từ giờ app sẽ hỏi mật khẩu này mỗi khi mở. Quên mật khẩu thì chỉ mở lại được bằng mã khôi phục.',
+        'Từ giờ app sẽ hỏi mật khẩu này mỗi khi mở. Hãy lưu mã khôi phục để còn cách mở khi quên mật khẩu.',
       ),
       confirmLabel: tr('Đặt'),
       onConfirm: ok ? () => Navigator.pop(context, _a.text) : null,
@@ -104,14 +104,7 @@ Widget _pwField(
   VoidCallback onChanged,
 ) => Padding(
   padding: const EdgeInsets.only(bottom: Gap.lg),
-  child: TextField(
-    controller: c,
-    obscureText: true,
-    autocorrect: false,
-    enableSuggestions: false,
-    onChanged: (_) => onChanged(),
-    decoration: InputDecoration(labelText: label),
-  ),
+  child: SecretField(controller: c, onChanged: (_) => onChanged(), decoration: InputDecoration(labelText: label)),
 );
 
 /// Trang riêng cho việc đặt/đổi mật khẩu: các ô nhập ở trên, nút xác nhận dính đáy.

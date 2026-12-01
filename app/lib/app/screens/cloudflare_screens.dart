@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/secret_field.dart';
 import '../widgets/terms_consent.dart';
 import '../constants.dart';
 import '../../core/sync/cloudflare_sync.dart';
@@ -193,14 +194,7 @@ class _CloudflareLoginScreenState extends State<CloudflareLoginScreen> {
                   : tr('Kho trên máy này đang dùng mật khẩu khác mật khẩu tài khoản. Nhập mật khẩu mở kho trên máy này. Mật khẩu tài khoản sẽ đổi theo, và các thiết bị khác phải đăng nhập lại.'),
             ),
             const SizedBox(height: Gap.md),
-            TextField(
-              controller: text,
-              obscureText: true,
-              autofocus: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(labelText: tr('Mật khẩu kho')),
-            ),
+            SecretField(controller: text, autofocus: true, decoration: InputDecoration(labelText: tr('Mật khẩu kho'))),
           ],
         ),
         actions: [
@@ -219,18 +213,29 @@ class _CloudflareLoginScreenState extends State<CloudflareLoginScreen> {
     bool secret = false,
     TextInputType? type,
     String? helper,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: Gap.md),
-    child: TextField(
-      controller: c,
-      obscureText: secret,
-      autocorrect: false,
-      enableSuggestions: false,
-      keyboardType: type,
-      onChanged: (_) => setState(() {}),
-      decoration: InputDecoration(labelText: label, helperText: helper),
-    ),
-  );
+    String? error,
+  }) {
+    final decoration = InputDecoration(
+      labelText: label,
+      helperText: helper,
+      helperMaxLines: 3,
+      errorText: error,
+      errorMaxLines: 3,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Gap.md),
+      child: secret
+          ? SecretField(controller: c, decoration: decoration, onChanged: (_) => setState(() {}))
+          : TextField(
+              controller: c,
+              autocorrect: false,
+              enableSuggestions: false,
+              keyboardType: type,
+              onChanged: (_) => setState(() {}),
+              decoration: decoration,
+            ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => AuthShell(
@@ -275,7 +280,7 @@ class _CloudflareLoginScreenState extends State<CloudflareLoginScreen> {
         type: TextInputType.url,
         helper: tr('Ví dụ: https://vankey.ten-ban.workers.dev'),
       ),
-      _field(_user, tr('Tên đăng nhập')),
+      _field(_user, tr('Tên đăng nhập'), error: AccountPolicy.usernameFieldError(_user.text)),
       _field(
         _password,
         _register && !widget.join
@@ -440,6 +445,15 @@ class _CloudflareDevicesScreenState extends State<CloudflareDevicesScreen> {
             EdgeInsets.zero,
           ),
           children: [
+            if (list.length == 1)
+              Padding(
+                padding: const EdgeInsets.all(Gap.lg),
+                child: Notice(
+                  tr('Chỉ có một thiết bị đăng nhập. Mất máy này và quên mật khẩu thì khó lấy lại dữ liệu: đăng nhập thêm một thiết bị, hoặc xuất bản sao lưu.'),
+                  tone: NoticeTone.warn,
+                  icon: Icons.warning_amber_rounded,
+                ),
+              ),
             for (final d in list)
               ListTile(
                 leading: Icon(

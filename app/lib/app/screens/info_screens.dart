@@ -20,7 +20,7 @@ class HelpScreen extends StatelessWidget {
       (
         tr('Quên mật khẩu kho thì sao?'),
         tr(
-          'Dùng mã khôi phục ở màn mở khóa. Nếu mất cả mật khẩu lẫn mã khôi phục thì không ai mở lại được kho, kể cả nhà phát triển, vì dữ liệu mã hóa ngay trên máy.',
+          'Máy còn mở được kho: vào Cài đặt → Tài khoản, mục quên mật khẩu, để đặt mật khẩu mới (tài khoản máy chủ chờ 48 giờ). Máy mới: dùng Quên mật khẩu ở màn đăng nhập, chỉ được khi đã bật khôi phục bằng recovery key. Mất cả mật khẩu lẫn mã khôi phục và không máy nào mở được kho thì không ai mở lại được, kể cả nhà phát triển.',
         ),
       ),
       (

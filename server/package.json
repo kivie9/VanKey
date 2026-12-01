@@ -6,7 +6,7 @@
   "version": "0.1.0",
   "scripts": {
     "backup:setup": "wrangler r2 bucket create vankey-backups && wrangler r2 bucket lifecycle add vankey-backups expire-30-days d1/ --expire-days 30",
-    "test": "node --test test/backup.test.ts test/unlock_events.test.ts test/routes.test.ts test/server.test.ts test/d1.test.ts test/vault.test.ts web/test/core.test.ts web/test/config.test.ts web/test/tools.test.ts",
+    "test": "node --test test/recovery.test.ts test/backup.test.ts test/unlock_events.test.ts test/routes.test.ts test/server.test.ts test/d1.test.ts test/vault.test.ts web/test/core.test.ts web/test/config.test.ts web/test/tools.test.ts",
     "build:web": "node web/build.mjs",
     "check": "tsc -p . && tsc -p web",
     "check:web": "tsc -p web",

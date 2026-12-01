@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/forgot_help_link.dart';
 import '../theme.dart';
 import '../vault_controller.dart';
 import '../widgets/auth_shell.dart';
@@ -75,6 +76,12 @@ class _UnlockScreenState extends State<UnlockScreen> {
       builder: (context, _) => AuthShell(children: [
         Text(tr('Kho đang khóa'), style: text.headlineMedium),
         const SizedBox(height: Gap.xl),
+        // Máy này chưa nhận mật khẩu mới: không nói thì người dùng gõ mật khẩu mới và chỉ thấy "sai mật khẩu".
+        if (c.sessionRejected)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Gap.lg),
+            child: Notice(tr('Máy chủ đã từ chối phiên của máy này. Nếu bạn vừa đổi mật khẩu ở máy khác, hãy mở bằng mật khẩu cũ, rồi đăng nhập lại bằng mật khẩu mới.'), tone: NoticeTone.warn, icon: Icons.cloud_off_outlined),
+          ),
         TextField(
           controller: _text,
           autofocus: true,
@@ -120,6 +127,8 @@ class _UnlockScreenState extends State<UnlockScreen> {
                   }),
           child: Text(_recovery ? tr('Dùng mật khẩu') : tr('Quên mật khẩu? Dùng mã khôi phục')),
         ),
+        // Người kẹt ở màn khóa cần hướng dẫn nhất, và không vào được Cài đặt.
+        if (_recovery || c.sessionRejected) const ForgotHelpLink(),
         TextButton(
           onPressed: c.busy ? null : () => _switchAccount(context),
           child: Text(tr('Đổi tài khoản')),

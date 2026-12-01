@@ -11,6 +11,9 @@ abstract final class UnlockMethod {
   /// App tự mở bằng khóa đã ghi nhớ (chế độ "Không tự khóa").
   static const remembered = 'remembered';
 
+  /// Đặt lại mật khẩu bằng recovery key qua máy chủ.
+  static const recoveryReset = 'recoveryReset';
+
   /// Đăng nhập trên máy mới rồi tải kho về.
   static const signIn = 'signIn';
 

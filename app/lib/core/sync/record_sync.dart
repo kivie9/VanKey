@@ -5,8 +5,10 @@ import '../errors.dart';
 import '../vault/merge.dart';
 import '../vault/models.dart';
 import '../vault/record_codec.dart';
+import '../vault/slots_mac.dart';
 import '../vault/vault_file.dart';
 import '../vault/vault_session.dart';
+import 'account_api.dart';
 import 'sync_provider.dart';
 import 'sync_service.dart';
 
@@ -33,7 +35,10 @@ final class RemoteRecord {
 }
 
 final class RecordPage {
-  const RecordPage({required this.records, required this.next, required this.more});
+  const RecordPage({required this.records, required this.next, required this.more, this.resetPending});
+
+  /// Yêu cầu đặt lại mật khẩu đang chờ của tài khoản, nếu có.
+  final ResetPending? resetPending;
   final List<RemoteRecord> records;
 
   /// Giá trị `since` cho trang sau (và cho lần đồng bộ sau).
@@ -146,12 +151,14 @@ final class RecordSyncService {
     final conflicts = <String, ItemConflict>{};
     var uploaded = false;
     var cleanMeta = false;
+    var untrustedSlots = false;
+    ResetPending? resetPending;
 
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
       var info = await _withRetry(store.fetchVault);
       if (info == null) {
         try {
-          await _withRetry(() => store.createVault(session.header.toJson()));
+          await _withRetry(() => store.createVault(session.serverHeaderJson));
         } on SyncConflictException {
           continue;
         }
@@ -179,6 +186,7 @@ final class RecordSyncService {
         if (page >= _maxPages) throw const SyncNetworkException('máy chủ trả về quá nhiều trang');
         final from = since;
         final p = await _withRetry(() => store.changes(from));
+        resetPending = p.resetPending;
         for (final r in p.records) {
           // Phiên bản lùi so với bản đã biết: máy chủ trả lại bản cũ, bỏ qua.
           if (r.rev < (revs[r.id] ?? 0)) continue;
@@ -194,12 +202,12 @@ final class RecordSyncService {
         if (!p.more) break;
       }
 
-      final slotsNewerLocally = session.slotsRev > remoteHeader.slotsRev;
-      session.adoptSlotsFrom(remoteHeader);
-      if (slotsNewerLocally) {
+      final slots = await session.adoptSlotsFrom(remoteHeader);
+      untrustedSlots = slots == SlotsSync.untrusted;
+      if (slots == SlotsSync.push) {
         try {
           final version = info.headerVersion;
-          await _withRetry(() => store.updateHeader(session.header.toJson(), version));
+          await _withRetry(() => store.updateHeader(session.serverHeaderJson, version));
           uploaded = true;
         } on SyncConflictException {
           continue;
@@ -268,6 +276,8 @@ final class RecordSyncService {
         conflicts: conflicts.values.toList()..sort((a, b) => a.id.compareTo(b.id)),
         uploaded: uploaded,
         changedLocal: !_sameData(original, merged),
+        untrustedSlots: untrustedSlots,
+        resetPending: resetPending,
       );
     }
     throw const SyncNetworkException('không đồng bộ được sau nhiều lần thử (máy khác liên tục ghi)');

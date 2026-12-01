@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/secret_field.dart';
 import '../widgets/terms_consent.dart';
 import '../constants.dart';
 import '../google_drive_auth.dart';
@@ -8,6 +9,7 @@ import '../vault_controller.dart';
 import '../widgets/auth_shell.dart';
 import '../widgets/ui.dart';
 import 'cloudflare_screens.dart';
+import 'forgot_password_screen.dart';
 import 'server_screen.dart';
 import '../widgets/common.dart';
 import '../i18n.dart';
@@ -43,6 +45,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _show = false;
   bool _saved = false;
   bool _agreed = false;
+  bool _recoveryOptIn = false; // cho phép khôi phục tài khoản bằng recovery key
   String? _error;
   bool _vaultMismatch = false;
   bool? _driveHasVault; // null: chưa đăng nhập Google; true: Drive đã có kho (mở); false: chưa có (tạo)
@@ -160,7 +163,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final url = _targetUrl(c);
     if (_register) {
       final code = widget.serverOnly ? c.serverInviteCode : _code.text;
-      final err = await c.signUpWithServer(url: url, username: _user.text, password: _pass.text, registerCode: code);
+      final err = await c.signUpWithServer(url: url, username: _user.text, password: _pass.text, registerCode: code, enableRecovery: _recoveryOptIn);
       if (mounted) setState(() => _error = err);
     } else {
       final r = await c.signInWithServer(url: url, username: _user.text, password: _pass.text);
@@ -236,7 +239,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       const SizedBox(height: Gap.sm),
       Text(
         _register
-            ? tr('Một mật khẩu dùng cho cả tài khoản và kho. Nếu quên, chỉ mã khôi phục mở lại được kho.')
+            ? tr('Một mật khẩu dùng cho cả tài khoản và kho. Hãy nhớ mật khẩu và lưu mã khôi phục sẽ hiện ở bước sau.')
             : tr('Đăng nhập để tải kho của bạn về máy này.'),
         textAlign: TextAlign.center,
         style: text.bodyMedium?.copyWith(color: colors.muted),
@@ -278,6 +281,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         decoration: InputDecoration(
           labelText: tr('Tên đăng nhập'),
           helperText: _register ? AccountPolicy.usernameRule : null,
+          helperMaxLines: 3,
+          errorText: AccountPolicy.usernameFieldError(_user.text),
+          errorMaxLines: 3,
         ),
         onChanged: (_) => setState(() {}),
       ),
@@ -285,17 +291,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (_register) ..._newPasswordFields(tr('Mật khẩu')) else _passwordField(_pass, tr('Mật khẩu')),
       if (_register && !widget.serverOnly) ...[
         const SizedBox(height: Gap.md),
-        TextField(
+        SecretField(
           controller: _code,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
           decoration: InputDecoration(labelText: tr('Mã mời (nếu máy chủ yêu cầu)'), helperText: tr('Chủ máy chủ đặt mã này. Bỏ trống nếu không có.')),
           onChanged: (_) => setState(() {}),
         ),
       ],
       if (_register) ...[
         const SizedBox(height: Gap.md),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _recoveryOptIn,
+          onChanged: c.busy ? null : (v) => setState(() => _recoveryOptIn = v ?? false),
+          title: Text(tr('Cho phép khôi phục tài khoản bằng recovery key')),
+          subtitle: Text(
+            _recoveryOptIn
+                ? tr('Nếu quên mật khẩu, tên đăng nhập và recovery key đủ để đặt mật khẩu mới từ bất kỳ thiết bị nào. Người có cả hai thông tin này chiếm được tài khoản và đọc được kho.')
+                : tr('Tắt: quên mật khẩu trên máy mới thì không lấy lại được tài khoản bằng recovery key.'),
+          ),
+        ),
         TermsConsent(value: _agreed, onChanged: (v) => setState(() => _agreed = v)),
       ],
       if (_error != null || c.error != null)
@@ -320,6 +335,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
             : Text(_register ? tr('Tạo tài khoản') : tr('Đăng nhập')),
       ),
+      if (!_register)
+        TextButton(
+          onPressed: c.busy
+              ? null
+              : () => pushPage(context, RecoverAccountScreen(controller: c, url: _targetUrl(c), username: _user.text.trim())),
+          child: Text(tr('Quên mật khẩu?')),
+        ),
       if (widget.serverOnly) ...[
         const SizedBox(height: Gap.md),
         TextButton.icon(
@@ -364,7 +386,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ? tr('Kho được lưu dạng đã mã hóa trong thư mục ẩn của app trên Google Drive của bạn. Google không đọc được nội dung.')
             : hasVault
                 ? tr('Google Drive này đã có kho. Nhập mật khẩu của kho để mở.')
-                : tr('Chưa có kho trên Google Drive này. Đặt mật khẩu để tạo kho mới. Nếu quên, chỉ mã khôi phục mở lại được kho.'),
+                : tr('Chưa có kho trên Google Drive này. Đặt mật khẩu để tạo kho mới. Hãy nhớ mật khẩu và lưu mã khôi phục sẽ hiện ở bước sau.'),
         textAlign: TextAlign.center,
         style: text.bodyMedium?.copyWith(color: colors.muted),
       ),
@@ -404,7 +426,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       Text(tr('Lưu mã khôi phục'), textAlign: TextAlign.center, style: text.headlineMedium),
       const SizedBox(height: Gap.sm),
       Text(
-        tr('Nếu quên mật khẩu, đây là cách DUY NHẤT mở lại kho. Mã chỉ hiện một lần. Chép và cất ở nơi an toàn, ngoài chiếc điện thoại này.'),
+        tr('Cần mã này để mở lại kho khi quên mật khẩu hoặc mất máy. Mã chỉ hiện một lần. Chép và cất ở nơi an toàn, ngoài thiết bị này.'),
         textAlign: TextAlign.center,
         style: text.bodyLarge?.copyWith(color: colors.muted),
       ),
@@ -433,6 +455,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
       ),
       const SizedBox(height: Gap.lg),
+      if (c.recoverySetupFailed) ...[
+        Notice(tr('Chưa bật được khôi phục bằng recovery key. Bật lại trong Cài đặt → Tài khoản.'), tone: NoticeTone.warn),
+        const SizedBox(height: Gap.lg),
+      ],
       FilledButton(onPressed: _saved ? c.confirmRecoverySaved : null, child: Text(tr('Bắt đầu dùng'))),
     ];
   }

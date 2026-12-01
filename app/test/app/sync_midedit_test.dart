@@ -8,6 +8,8 @@ import 'package:vankey/core/sync/sync_provider.dart';
 import 'package:vankey/core/vault/models.dart';
 import 'package:vankey/core/vault/vault_session.dart';
 
+import '../helpers/temp_dir.dart';
+
 /// Nơi lưu giả mà lệnh tải về bị giữ lại cho tới khi test cho đi: để sửa dữ liệu ĐÚNG LÚC đang đồng bộ.
 class _GatedProvider implements SyncProvider {
   _GatedProvider(this.inner);
@@ -41,7 +43,7 @@ Future<List<String>> _titlesOnStore(FakeSyncProvider p) async {
 void main() {
   test('sửa dữ liệu đúng lúc đang đồng bộ: phần vừa sửa không bị ghi đè mất và được đồng bộ ở lần sau', () async {
     final tmp = Directory.systemTemp.createTempSync('vk_midedit_');
-    addTearDown(() => tmp.deleteSync(recursive: true));
+    addTearDown(() => deleteTempDir(tmp));
     final c = VaultController();
     addTearDown(c.dispose);
     await c.init(dir: tmp);

@@ -8,6 +8,8 @@ import 'package:vankey/app/constants.dart';
 import 'package:vankey/app/vault_controller.dart';
 import 'package:vankey/core/vault/models.dart';
 
+import '../helpers/temp_dir.dart';
+
 const _pass = 'mat-khau-nho-123';
 
 Future<VaultController> _open(Directory dir) async {
@@ -24,7 +26,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     dir = Directory.systemTemp.createTempSync('vk_remember_');
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() => deleteTempDir(dir));
 
   Future<void> created() async {
     final a = await _open(dir);

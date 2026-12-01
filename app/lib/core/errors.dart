@@ -22,6 +22,11 @@ final class UnsupportedVersionException extends VaultException {
   const UnsupportedVersionException(super.message);
 }
 
+/// Khe khóa trong header tải từ máy chủ không xác thực được (có thể đã bị người không có khóa kho sửa).
+final class UntrustedSlotsException extends VaultException {
+  const UntrustedSlotsException([super.message = 'Dữ liệu khóa trên máy chủ không xác thực được. Cập nhật VanKey trên mọi thiết bị, rồi sửa từ thiết bị còn kho.']);
+}
+
 /// Tham số KDF nằm ngoài khoảng cho phép (chống bị hạ tham số hoặc file độc làm cạn bộ nhớ).
 final class WeakKdfParametersException extends VaultException {
   const WeakKdfParametersException(super.message);

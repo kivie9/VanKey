@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:simple_icons/simple_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/secret_field.dart';
 import '../../core/import_export/exporters.dart';
 import '../demo_actions.dart';
 import '../constants.dart';
@@ -20,6 +21,8 @@ import '../widgets/form_layout.dart';
 import '../widgets/reauth.dart';
 import '../widgets/backup_export.dart';
 import '../widgets/session_rejected.dart';
+import '../widgets/recovery_actions.dart';
+import 'forgot_password_screen.dart';
 import 'unlock_history_screen.dart';
 import '../widgets/ui.dart';
 import '../vault_controller.dart';
@@ -422,11 +425,25 @@ class SettingsTab extends StatelessWidget {
                   v ? _enableBio(ctx) : controller.disableBiometric(),
             ),
         ],
+        if (!controller.noPassword && !controller.signedInToServer)
+          ListTile(
+            leading: const Icon(Icons.lock_reset),
+            title: Text(tr('Quên mật khẩu hiện tại')),
+            onTap: () => pushPage(ctx, ForgotPasswordScreen(controller: controller)),
+          ),
+        if (!controller.noPassword && controller.signedInToServer)
+          ListTile(
+            leading: const Icon(Icons.lock_reset),
+            title: Text(tr('Khi quên mật khẩu')),
+            subtitle: Text(tr('Khôi phục bằng recovery key và đặt lại từ thiết bị')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => pushPage(ctx, RecoverySettingsScreen(controller: controller)),
+          ),
         ListTile(
           leading: const Icon(Icons.key),
           title: Text(tr('Mã khôi phục')),
           subtitle: Text(tr('Tạo mã mới (mã cũ sẽ hết hiệu lực)')),
-          onTap: () => _recovery(ctx),
+          onTap: () => createRecoveryKeyFlow(ctx, controller),
         ),
       ],
     );
@@ -517,7 +534,7 @@ class SettingsTab extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.md),
                 child: Notice(
                   tr(
-                    'Đang không tự khóa: ai cầm điện thoại đang mở là vào được kho. Nên chọn một mức tự khóa, nhất là khi đã bật mở bằng vân tay.',
+                    'Đang không tự khóa: ai cầm thiết bị đang mở là vào được kho. Nên chọn một mức tự khóa, nhất là khi đã bật mở bằng vân tay.',
                   ),
                   tone: NoticeTone.warn,
                   icon: Icons.warning_amber_rounded,

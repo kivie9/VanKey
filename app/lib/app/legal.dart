@@ -30,7 +30,8 @@ enum LegalPage {
   terms('/dieu-khoan/', '/en/terms/'),
   privacy('/quyen-rieng-tu/', '/en/privacy/'),
   delete('/xoa-tai-khoan/', '/en/delete-account/'),
-  security('/bao-mat/', '/en/security/');
+  security('/bao-mat/', '/en/security/'),
+  forgotPassword('/quen-mat-khau/', '/en/forgot-password/');
 
   const LegalPage(this.viPath, this.enPath);
   final String viPath;

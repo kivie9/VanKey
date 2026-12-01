@@ -15,6 +15,7 @@ import '../widgets/ui.dart';
 import '../group_actions.dart';
 import '../i18n.dart';
 import '../widgets/common.dart';
+import '../error_text.dart';
 
 /// Chiều rộng tối đa của form: trên cửa sổ Windows rộng, ô nhập không được kéo dài hết màn hình.
 const _formMaxWidth = 560.0;
@@ -144,6 +145,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
 
   /// Chấp nhận cả link otpauth:// lẫn khóa Base32 thô.
   void _onSecretChanged(String v) {
+    _clearError();
     final text = v.trim();
     if (text.startsWith('otpauth://')) {
       try {
@@ -158,10 +160,15 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
         });
       } on VaultException catch (e) {
         setState(
-          () => _error = tr('Link không hợp lệ: {p0}', {'p0': e.message}),
+          () => _error = tr('Link không hợp lệ: {p0}', {'p0': errorText(e.message)}),
         );
       }
     }
+  }
+
+  /// Người dùng đang sửa lại: bỏ lời báo cũ.
+  void _clearError() {
+    if (_error != null) setState(() => _error = null);
   }
 
   TotpParams? _buildTotp() {
@@ -570,6 +577,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
             ],
             TextField(
               controller: _title,
+              onChanged: (_) => _clearError(),
               decoration: InputDecoration(labelText: tr('Tên')),
             ),
             const SizedBox(height: Gap.md),
@@ -666,15 +674,6 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
               _noteSecretSwitch(),
               const SizedBox(height: Gap.md),
             ],
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: Gap.md),
-                child: Notice(
-                  _error!,
-                  tone: NoticeTone.error,
-                  icon: Icons.error_outline,
-                ),
-              ),
             const SizedBox(height: 90),
           ],
         ),
@@ -696,21 +695,39 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                   Gap.lg,
                   Gap.md,
                 ),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: Text(tr('Hủy')),
+                    // Lời báo nằm ngay trên nút Lưu: form dài, đặt trong danh sách thì bị khuất.
+                    if (_error != null) ...[
+                      Semantics(
+                        liveRegion: true,
+                        child: Notice(
+                          _error!,
+                          tone: NoticeTone.error,
+                          icon: Icons.error_outline,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: Gap.md),
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton(
-                        onPressed: _save,
-                        child: Text(tr('Lưu')),
-                      ),
+                      const SizedBox(height: Gap.md),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: Text(tr('Hủy')),
+                          ),
+                        ),
+                        const SizedBox(width: Gap.md),
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton(
+                            onPressed: _save,
+                            child: Text(tr('Lưu')),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

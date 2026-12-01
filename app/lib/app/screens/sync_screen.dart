@@ -5,13 +5,14 @@ import 'cloudflare_screens.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/secret_field.dart';
 import '../../core/vault/merge.dart';
 import '../google_drive_auth.dart';
 import '../../core/vault/models.dart';
 import '../theme.dart';
 import '../vault_controller.dart';
+import '../widgets/account_banners.dart';
 import '../widgets/ui.dart';
-import '../widgets/session_rejected.dart';
 import '../widgets/form_layout.dart';
 import '../i18n.dart';
 import '../widgets/common.dart';
@@ -50,7 +51,7 @@ class SyncScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Nhập mật khẩu để xóa tài khoản')),
-        content: TextField(controller: ctrl, obscureText: true, autofocus: true, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(labelText: tr('Mật khẩu'))),
+        content: SecretField(controller: ctrl, autofocus: true, decoration: InputDecoration(labelText: tr('Mật khẩu'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
           FilledButton(
@@ -115,7 +116,7 @@ class SyncScreen extends StatelessWidget {
                   ),
                 ]),
               ] else ...[
-                SessionRejectedBanner(controller: controller, padding: const EdgeInsets.only(bottom: Gap.md)),
+                AccountBanners(controller: controller, padding: const EdgeInsets.only(bottom: Gap.md)),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(Gap.lg),

@@ -5,9 +5,9 @@ extension VaultDrive on VaultController {
   // ---- Google Drive ----
 
   String _driveError(Object e) => switch (e) {
-    SyncAuthException() => e.message,
+    SyncAuthException() => errorText(e.message),
     SyncNetworkException() => tr('Không kết nối được Google Drive ({p0}).', {
-      'p0': e.message,
+      'p0': errorText(e.message),
     }),
     _ => tr('Lỗi Google Drive: {p0}', {'p0': e}),
   };
@@ -93,7 +93,7 @@ extension VaultDrive on VaultController {
       } on AuthenticationFailedException {
         return tr('Sai mật khẩu kho.');
       } on VaultException catch (e) {
-        return tr('Không mở được kho: {p0}', {'p0': e.message});
+        return tr('Không mở được kho: {p0}', {'p0': errorText(e.message)});
       }
       _session = session;
       await VaultStorage.writeAtomic(_file, blob.bytes);

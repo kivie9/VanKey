@@ -14,6 +14,8 @@ const handler = createHandler({
   config: {
     tokenSecret: process.env.TOKEN_SECRET ?? 'dev-secret-dev-secret-dev-secret-0123456789',
     registerCode: process.env.REGISTER_CODE || undefined, // bỏ trống = ai cũng đăng ký được
+    // Rút ngắn thời gian chờ đặt lại mật khẩu khi thử tay (giây). Bản chạy thật luôn dùng mặc định 48 giờ.
+    resetDelay: process.env.RESET_DELAY ? Number(process.env.RESET_DELAY) : undefined,
   },
 });
 

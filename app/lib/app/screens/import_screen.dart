@@ -15,6 +15,7 @@ import '../vault_controller.dart';
 import '../widgets/common.dart';
 import '../widgets/form_layout.dart';
 import 'restore_screen.dart';
+import '../error_text.dart';
 
 /// Khối ví dụ định dạng: nền nhạt, chữ đơn cách để chép được.
 class _ExampleBox extends StatelessWidget {
@@ -132,7 +133,7 @@ class _ImportScreenState extends State<ImportScreen> {
         ),
       );
     } on VaultException catch (e) {
-      setState(() => _error = tr('Không đọc được: {p0}', {'p0': e.message}));
+      setState(() => _error = tr('Không đọc được: {p0}', {'p0': errorText(e.message)}));
     }
   }
 

@@ -129,6 +129,7 @@ The deploy command above creates the tables and then deploys; migrations that we
 
 ### Account API
 
+- Forgotten password (`/auth/recovery`, `/auth/recover/*`, `/auth/vault-reset*`): see [sync.md](../docs/technical/sync.md) section 6. **Needs migration `0010`, which must be applied before the new code is deployed**: the new code reads the new columns on every signed-in request, so without them all of those requests fail. With Git deploys, check that the deploy command applies migrations first (as in the table above). `RESET_DELAY` (seconds) shortens the 48-hour wait on the local test server only.
 - `POST /auth/password` `{authKey, newAuthKey}` (token required): changes the account password. The correct current password is required; wrong attempts are counted and locked like sign-in. All other devices of the account are removed. The app calls this when you change the password in Settings, before changing it on the device.
 - `DELETE /account` `{authKey}` (token required): permanently deletes the account, the vault and all devices. Cannot be undone.
 - The authKey has already been through Argon2id on the device. The server hashes it again with PBKDF2 at 5,000 iterations, to stay within the free plan's CPU limit.

@@ -1,4 +1,4 @@
-import type { Attempt, Device, RecordChange, Store, UnlockEvent, Usage, User, VaultMeta, VaultRecord, WriteResult } from './store.ts';
+import type { Attempt, Device, PasswordUpdate, PendingReset, RecordChange, Store, UnlockEvent, Usage, User, VaultMeta, VaultRecord, Verifier, WriteResult } from './store.ts';
 import { LEGACY_KDF_ITERATIONS } from './util.ts';
 
 // Phần tối thiểu của D1 mà ta dùng (tránh phụ thuộc gói kiểu của Cloudflare).
@@ -20,6 +20,9 @@ export interface D1Like {
 
 type Row = Record<string, unknown>;
 
+/** Điều kiện "header của tài khoản đang ở đúng phiên bản"; gắn hai tham số: userId, phiên bản. */
+const AT_VERSION = 'EXISTS (SELECT 1 FROM vault_meta WHERE user_id = ? AND header_version = ?)';
+
 function bytes(v: unknown): Uint8Array | null {
   if (v == null) return null;
   if (v instanceof Uint8Array) return v;
@@ -28,8 +31,18 @@ function bytes(v: unknown): Uint8Array | null {
   return null;
 }
 
+function toVerifier(salt: unknown, hash: unknown, iter: unknown): Verifier | null {
+  const s = bytes(salt);
+  const h = bytes(hash);
+  return s && h ? { salt: s, hash: h, iter: Number(iter) } : null;
+}
+
 function toUser(r: Row): User {
   return {
+    recovery: toVerifier(r.rec_salt, r.rec_hash, r.rec_iter),
+    vaultReset: toVerifier(r.vk_salt, r.vk_hash, r.vk_iter),
+    resetOff: Number(r.vk_off ?? 0) === 1,
+    pendingReset: r.reset_device ? { deviceId: r.reset_device as string, requestedAt: Number(r.reset_requested_at), readyAt: Number(r.reset_ready_at) } : null,
     id: r.id as string,
     username: r.username as string,
     salt: bytes(r.salt) ?? new Uint8Array(0),
@@ -114,7 +127,8 @@ export class D1Store implements Store {
   async deviceWithUser(deviceId: string): Promise<{ device: Device; user: User } | null> {
     const r = await this.db
       .prepare(
-        'SELECT d.*, u.username, u.salt, u.pw_hash, u.kdf_iter, u.created_at AS user_created_at, u.terms_version, u.terms_at ' +
+        'SELECT d.*, u.username, u.salt, u.pw_hash, u.kdf_iter, u.created_at AS user_created_at, u.terms_version, u.terms_at, ' +
+          'u.rec_salt, u.rec_hash, u.rec_iter, u.vk_salt, u.vk_hash, u.vk_iter, u.vk_off, u.reset_device, u.reset_requested_at, u.reset_ready_at ' +
           'FROM devices d JOIN users u ON u.id = d.user_id WHERE d.id = ?',
       )
       .bind(deviceId)
@@ -172,12 +186,101 @@ export class D1Store implements Store {
     return (res.meta?.changes ?? 0) > 0;
   }
 
-  async updateVaultHeader(userId: string, expectedVersion: number, header: string): Promise<boolean> {
-    const res = await this.db
+  async updateVaultHeader(userId: string, expectedVersion: number, header: string, dropRecovery = false): Promise<boolean> {
+    const swap = this.db
       .prepare('UPDATE vault_meta SET header = ?, header_version = header_version + 1 WHERE user_id = ? AND header_version = ?')
-      .bind(header, userId, expectedVersion)
+      .bind(header, userId, expectedVersion);
+    if (!dropRecovery) return ((await swap.run()).meta?.changes ?? 0) > 0;
+    const done = await this.db.batch([
+      this.db
+        .prepare(`UPDATE users SET rec_salt = NULL, rec_hash = NULL, rec_iter = 0 WHERE id = ? AND ${AT_VERSION}`)
+        .bind(userId, userId, expectedVersion),
+      swap,
+    ]);
+    return (done[1]?.meta?.changes ?? 0) > 0;
+  }
+
+  async setRecovery(userId: string, v: Verifier | null): Promise<void> {
+    await this.db
+      .prepare('UPDATE users SET rec_salt = ?, rec_hash = ?, rec_iter = ? WHERE id = ?')
+      .bind(v?.salt ?? null, v?.hash ?? null, v?.iter ?? 0, userId)
+      .run();
+  }
+
+  // Trên D1, UPDATE không khớp dòng nào không làm hỏng `batch`. Vì vậy mọi câu trong một giao dịch đều mang cùng điều
+  // kiện, và header được đổi SAU CÙNG: nó chỉ đổi khi câu cập nhật người dùng ngay trước đã ghi dấu mới (bản băm có
+  // salt ngẫu nhiên nên không trùng giá trị nào khác).
+
+  async updateHeaderAndRecovery(userId: string, expectedVersion: number, header: string, v: Verifier): Promise<boolean> {
+    const done = await this.db.batch([
+      this.db
+        .prepare(`UPDATE users SET rec_salt = ?, rec_hash = ?, rec_iter = ? WHERE id = ? AND ${AT_VERSION}`)
+        .bind(v.salt, v.hash, v.iter, userId, userId, expectedVersion),
+      this.db
+        .prepare('UPDATE vault_meta SET header = ?, header_version = header_version + 1 WHERE user_id = ? AND header_version = ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND rec_hash = ?)')
+        .bind(header, userId, expectedVersion, userId, v.hash),
+    ]);
+    return (done[1]?.meta?.changes ?? 0) > 0;
+  }
+
+  async completeRecovery(userId: string, oldHash: Uint8Array, expectedVersion: number, header: string, password: PasswordUpdate, next: Verifier): Promise<boolean> {
+    const done = await this.db.batch([
+      this.db
+        .prepare(`UPDATE devices SET revoked = 1 WHERE user_id = ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND rec_hash = ?) AND ${AT_VERSION}`)
+        .bind(userId, userId, oldHash, userId, expectedVersion),
+      this.db
+        .prepare(
+          'UPDATE users SET salt = ?, pw_hash = ?, kdf_iter = ?, rec_salt = ?, rec_hash = ?, rec_iter = ?, reset_device = NULL, reset_requested_at = 0, reset_ready_at = 0 ' +
+            `WHERE id = ? AND rec_hash = ? AND ${AT_VERSION}`,
+        )
+        .bind(password.salt, password.pwHash, password.kdfIter, next.salt, next.hash, next.iter, userId, oldHash, userId, expectedVersion),
+      this.swapAfterPassword(userId, expectedVersion, header, password.pwHash),
+    ]);
+    return (done[2]?.meta?.changes ?? 0) > 0;
+  }
+
+  private swapAfterPassword(userId: string, expectedVersion: number, header: string, pwHash: Uint8Array): D1Statement {
+    return this.db
+      .prepare('UPDATE vault_meta SET header = ?, header_version = header_version + 1 WHERE user_id = ? AND header_version = ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND pw_hash = ?)')
+      .bind(header, userId, expectedVersion, userId, pwHash);
+  }
+
+  async setVaultReset(userId: string, v: Verifier | null, off: boolean): Promise<void> {
+    const clear = v ? '' : ', reset_device = NULL, reset_requested_at = 0, reset_ready_at = 0';
+    await this.db
+      .prepare(`UPDATE users SET vk_salt = ?, vk_hash = ?, vk_iter = ?, vk_off = ?${clear} WHERE id = ?`)
+      .bind(v?.salt ?? null, v?.hash ?? null, v?.iter ?? 0, off ? 1 : 0, userId)
+      .run();
+  }
+
+  async startReset(userId: string, previousDevice: string | null, pending: PendingReset): Promise<boolean> {
+    const res = await this.db
+      .prepare('UPDATE users SET reset_device = ?, reset_requested_at = ?, reset_ready_at = ? WHERE id = ? AND reset_device IS ?')
+      .bind(pending.deviceId, pending.requestedAt, pending.readyAt, userId, previousDevice)
       .run();
     return (res.meta?.changes ?? 0) > 0;
+  }
+
+  async clearReset(userId: string): Promise<void> {
+    await this.db.prepare('UPDATE users SET reset_device = NULL, reset_requested_at = 0, reset_ready_at = 0 WHERE id = ?').bind(userId).run();
+  }
+
+  async completeReset(userId: string, pending: PendingReset, expectedVersion: number, header: string, password: PasswordUpdate, dropRecovery: boolean): Promise<boolean> {
+    const same = 'EXISTS (SELECT 1 FROM users WHERE id = ? AND reset_device = ? AND reset_ready_at = ?)';
+    const drop = dropRecovery ? ', rec_salt = NULL, rec_hash = NULL, rec_iter = 0' : '';
+    const done = await this.db.batch([
+      this.db
+        .prepare(`UPDATE devices SET revoked = 1 WHERE user_id = ? AND id != ? AND ${same} AND ${AT_VERSION}`)
+        .bind(userId, pending.deviceId, userId, pending.deviceId, pending.readyAt, userId, expectedVersion),
+      this.db
+        .prepare(
+          `UPDATE users SET salt = ?, pw_hash = ?, kdf_iter = ?, reset_device = NULL, reset_requested_at = 0, reset_ready_at = 0${drop} ` +
+            `WHERE id = ? AND reset_device = ? AND reset_ready_at = ? AND ${AT_VERSION}`,
+        )
+        .bind(password.salt, password.pwHash, password.kdfIter, userId, pending.deviceId, pending.readyAt, userId, expectedVersion),
+      this.swapAfterPassword(userId, expectedVersion, header, password.pwHash),
+    ]);
+    return (done[2]?.meta?.changes ?? 0) > 0;
   }
 
   async usage(userId: string, ids: string[]): Promise<Usage> {

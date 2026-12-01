@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../i18n.dart';
 import '../screens/cloudflare_screens.dart';
+import '../screens/forgot_password_screen.dart';
 import '../theme.dart';
 import '../vault_controller.dart';
 import 'backup_export.dart';
@@ -13,7 +14,7 @@ import 'common.dart';
 import 'reauth.dart';
 import 'ui.dart';
 
-enum _Choice { signIn, recreate, backup, localOnly }
+enum _Choice { signIn, forgot, recreate, backup, localOnly }
 
 bool _dialogOpen = false;
 
@@ -72,6 +73,12 @@ Future<void> showSessionRejectedDialog(BuildContext context, VaultController con
             ),
             const SizedBox(height: Gap.sm),
             OutlinedButton.icon(
+              onPressed: () => Navigator.pop(ctx, _Choice.forgot),
+              icon: const Icon(Icons.lock_reset),
+              label: Text(tr('Quên mật khẩu')),
+            ),
+            const SizedBox(height: Gap.sm),
+            OutlinedButton.icon(
               onPressed: () => Navigator.pop(ctx, _Choice.recreate),
               icon: const Icon(Icons.person_add_alt),
               label: Text(tr('Tạo lại tài khoản')),
@@ -98,6 +105,8 @@ Future<void> showSessionRejectedDialog(BuildContext context, VaultController con
   }
   if (choice == null || !context.mounted) return;
   switch (choice) {
+    case _Choice.forgot:
+      await pushPage(context, ForgotPasswordScreen(controller: controller));
     case _Choice.signIn || _Choice.recreate:
       await pushPage(
         context,

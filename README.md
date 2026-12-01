@@ -32,7 +32,7 @@ Download from the [latest release](https://github.com/kivie9/VanKey/releases/lat
 | Windows | `vankey-<version>-windows-setup.exe` | Run it; no administrator rights needed. The installer is not code-signed, so SmartScreen warns: check that the file came from the release page above, then choose **More info → Run anyway** |
 | Windows, without installing | `vankey-<version>-windows-portable.zip` | Unzip and run `vankey.exe` |
 
-There is no iOS download. After installing, create an account or sign in. **Save the recovery key** when it is shown: if you lose both it and your password, nobody can open the vault.
+There is no iOS download. After installing, create an account or sign in. **Save the recovery key** when it is shown: if you lose both it and your password, and no signed-in device can still open the vault, nobody can open it.
 
 The server also has a read-only web app at `/app/` for viewing and copying. Create the account and add items in the installed app.
 

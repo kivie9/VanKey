@@ -33,7 +33,10 @@
 | A11 | **Malware in a third-party library** (supply chain) | Reduced | Pinned versions, few dependencies, review on update, prefer widely used libraries |
 | A12 | **Phishing / social engineering** (fake page asking for the passphrase) | Partly | The passphrase is only entered in the app and in the read-only web app served by your own server at `/app/`. Check the address before typing it |
 | A14 | **Server or deploy pipeline (Cloudflare, GitHub) compromised and serves malicious web code** | Installed apps: not affected. Web app: **No** | The web app runs whatever the server sends. The **Update** button does not stop this: a malicious `sw.js` can call `skipWaiting()` by itself, and a browser with no service worker yet has no earlier version. Subresource Integrity and the strict CSP (`connect-src 'self'`, no third-party code) are also set by the same server, so whoever controls it can change them. Protect the Cloudflare and GitHub accounts with strong 2FA |
-| A13 | **User loses both the passphrase and the recovery key** | **No** | Cannot be recovered. This must be stated clearly and the recovery key must be saved when created |
+| A13 | **User loses both the passphrase and the recovery key** | **No**, unless a signed-in device can still open the vault (A17) or an old backup can be opened | Must be stated clearly; the recovery key must be saved when created |
+| A15 | **Someone with only an access or refresh token** rewrites the key slots on the server | Devices that have the vault: yes. Server copy: no | `slotsMac` (vault-format.md 5.4): other devices do not adopt the slots and warn. A new device cannot open the damaged header until a device repairs it |
+| A16 | **Someone who has both the username and the recovery key** | **No** when account recovery is on (off by default) | They can take over the account and read the vault. The choice is explained when it is turned on |
+| A17 | **Someone holding a signed-in device who can open the vault** (for example knows the PIN) uses "reset from a device" | Partly | They can already read the vault. Taking over the account takes 48 hours, every syncing device warns, and the owner can cancel with the password or remove the device. The feature can be turned off. No notification reaches an owner who does not open another device in time |
 
 ---
 
@@ -59,7 +62,7 @@
 
 ## 5. Assumptions and limitations to state plainly to users
 
-- Forgetting both the passphrase and the recovery key = **permanent data loss**.
+- Forgetting both the passphrase and the recovery key = **permanent data loss**, once no device can open the vault any more.
 - Removing a device does **not** revoke copies of data already on that device. If you suspect a device was exposed, change the vault password, then change the passwords and 2FA keys of important services. Changing the password does not change the vault key, and the app cannot rotate it yet.
 - Metadata that is visible: size (a `.vkv` file is padded to multiples of 4 KiB; server records to 512 bytes), number of server records and when each changes, number of unlock events and when they arrive (which reveals roughly when the vault is unlocked), number of devices, IP addresses used to connect to the server.
 - Google Drive or Cloudflare may **delete or fail to return** your files. Each device keeps a full copy, and encrypted export is available to reduce the risk.

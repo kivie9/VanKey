@@ -1,9 +1,16 @@
+import 'dart:convert';
+
 import 'hlc.dart';
 import 'models.dart';
 
 /// Hai phiên bản khác nhau của cùng một mục, cả hai đã đổi so với bản chung gần nhất.
 final class ItemConflict {
   const ItemConflict({required this.id, required this.local, required this.remote, required this.winner});
+
+  bool get localWon => winner.hlc == local.hlc;
+
+  /// Bản không được dùng: ngoài danh sách xung đột thì không còn ở đâu.
+  Item get loser => localWon ? remote : local;
 
   final String id;
   final Item local;
@@ -160,6 +167,25 @@ _State _winner(_State a, _State b, List<ItemConflict> conflicts, String id) {
   }
   return win;
 }
+
+/// Danh sách xung đột còn chờ người dùng chọn: giữ các mục [kept] chưa xử lý và thêm các mục [added]. [data] là dữ
+/// liệu hiện tại. Chỉ bỏ một xung đột khi không còn gì để chọn: mục đã bị xóa vĩnh viễn, hoặc nội dung bản thua đã là
+/// nội dung đang dùng. Một mục có thể có nhiều xung đột, vì mỗi bản thua là một nội dung riêng.
+List<ItemConflict> pendingConflicts(List<ItemConflict> kept, List<ItemConflict> added, VaultData data) {
+  final byLoser = <(String, String), ItemConflict>{};
+  for (final c in [...kept, ...added]) {
+    final current = data.byId(c.id);
+    final loser = _contentKey(c.loser);
+    if (current == null || _contentKey(current) == loser) continue;
+    byLoser[(c.id, loser)] = c;
+  }
+  return byLoser.values.toList()..sort((a, b) => a.id.compareTo(b.id));
+}
+
+/// Nội dung của một mục, không tính phiên bản và giờ sửa.
+String _contentKey(Item i) => jsonEncode(i.toJson()
+  ..remove('hlc')
+  ..remove('updatedAt'));
 
 /// Áp dụng lựa chọn của người dùng cho một xung đột: giữ nội dung đã chọn, tạo **phiên bản mới**
 /// (HLC lớn hơn cả hai) để lần đồng bộ sau mọi thiết bị đều nhận bản này.

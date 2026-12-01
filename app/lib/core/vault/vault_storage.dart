@@ -26,8 +26,26 @@ abstract final class VaultStorage {
         // Không giữ được bản dự phòng thì vẫn tiếp tục ghi: bản mới quan trọng hơn bản sao cũ.
       }
     }
-    await tmp.rename(target.path);
+    await _replace(tmp, target.path);
   }
+
+  /// Windows từ chối đổi tên đè lên file đang được mở (app đang đọc kho, trình diệt virus đang quét): chuyện chỉ kéo
+  /// dài chốc lát, nên thử lại trước khi báo lỗi.
+  static Future<void> _replace(File tmp, String path) async {
+    for (var attempt = 1;; attempt++) {
+      try {
+        await tmp.rename(path);
+        return;
+      } on FileSystemException {
+        if (attempt >= _renameAttempts) rethrow;
+        await Future<void>.delayed(_renameWait * attempt);
+      }
+    }
+  }
+
+  /// Tổng thời gian chờ khoảng 2 giây.
+  static const _renameAttempts = 9;
+  static const _renameWait = Duration(milliseconds: 50);
 
   /// Nội dung file, hoặc `null` nếu chưa có.
   static Future<Uint8List?> read(File f) async => await f.exists() ? await f.readAsBytes() : null;

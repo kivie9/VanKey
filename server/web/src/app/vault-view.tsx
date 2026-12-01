@@ -277,7 +277,7 @@ function relTime(ms: number): string {
   return m < 1 ? 'Đồng bộ vừa xong' : m < 60 ? `Đồng bộ ${m} phút trước` : `Đồng bộ lúc ${formatDateTime(ms)}`;
 }
 
-function TopBar({ s, onMenu }: { s: State; onMenu: () => void }) {
+function TopBar({ s, onMenu, onSignOut }: { s: State; onMenu: () => void; onSignOut: () => void }) {
   const [label, tone] = !s.online
     ? ['Ngoại tuyến', 'muted']
     : s.syncing
@@ -300,8 +300,9 @@ function TopBar({ s, onMenu }: { s: State; onMenu: () => void }) {
         <button
           type="button"
           class="sync-pill"
-          title={`${relTime(s.syncedAt)}. Bấm để đồng bộ.`}
-          onClick={() => (s.signedOut ? void c.forgetDevice() : void c.sync())}
+          title={s.signedOut ? 'Máy chủ không còn chấp nhận phiên này. Bấm để xem lựa chọn.' : `${relTime(s.syncedAt)}. Bấm để đồng bộ.`}
+          // Đăng xuất xóa dữ liệu đã tải: chỉ mở hộp xác nhận, không xóa ngay.
+          onClick={() => (s.signedOut ? onSignOut() : void c.sync())}
           disabled={s.syncing || !s.online}
         >
           <span class={`dot ${tone}`} />
@@ -341,7 +342,17 @@ function NavLink({ href, icon, label, title }: { href: string; icon: IconName; l
   );
 }
 
-function Sidebar({ live, section, onSelect, open }: { live: Item[]; section: Section; onSelect: (s: Section) => void; open: boolean }) {
+interface SidebarProps {
+  live: Item[];
+  section: Section;
+  onSelect: (s: Section) => void;
+  open: boolean;
+  signedOut: boolean;
+  confirmOut: boolean;
+  setConfirmOut: (v: boolean) => void;
+}
+
+function Sidebar({ live, section, onSelect, open, signedOut, confirmOut, setConfirmOut }: SidebarProps) {
   const { total, codeCount, types, groups } = useMemo(() => {
     const byType = new Map<string, number>();
     const byGroup = new Map<string, number>();
@@ -361,7 +372,6 @@ function Sidebar({ live, section, onSelect, open }: { live: Item[]; section: Sec
       groups: [...byGroup].sort(([a], [b]) => compareVi(a, b)),
     };
   }, [live]);
-  const [confirmOut, setConfirmOut] = useState(false);
   return (
     <nav class={`vside${open ? ' open' : ''}`} aria-label="Danh mục">
       <NavRow selected={section === 'all'} onClick={() => onSelect('all')} icon="grid" label="Tất cả" count={total} />
@@ -393,7 +403,11 @@ function Sidebar({ live, section, onSelect, open }: { live: Item[]; section: Sec
       <NavLink href={LATEST_RELEASE} icon="download" label="Tải app" title="Bản cài cho Android và Windows" />
       {confirmOut ? (
         <div class="nav-confirm">
-          <p>Đăng xuất và xóa kho đã tải khỏi trình duyệt này? Dữ liệu trên máy chủ và các thiết bị khác giữ nguyên.</p>
+          <p>
+            {signedOut
+              ? 'Máy chủ không còn chấp nhận phiên đăng nhập này và có thể không còn bản nào của kho. Đăng xuất sẽ xóa bản đã tải về trình duyệt này, sau đó bạn đăng nhập lại được. Kho trong app trên các thiết bị không bị đụng tới.'
+              : 'Đăng xuất và xóa kho đã tải khỏi trình duyệt này? Dữ liệu trên máy chủ và các thiết bị khác giữ nguyên.'}
+          </p>
           <div class="row">
             <button type="button" class="btn small danger" onClick={() => void c.forgetDevice()}>
               Đăng xuất
@@ -448,6 +462,7 @@ export function VaultScreen({ s }: { s: State }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [openId, setOpenId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmOut, setConfirmOut] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -502,13 +517,23 @@ export function VaultScreen({ s }: { s: State }) {
 
   return (
     <div class="vshell">
-      <TopBar s={s} onMenu={() => setMenuOpen(!menuOpen)} />
+      <TopBar
+        s={s}
+        onMenu={() => setMenuOpen(!menuOpen)}
+        onSignOut={() => {
+          setMenuOpen(true);
+          setConfirmOut(true);
+        }}
+      />
       {s.notice && <p class="notice vnotice">{s.notice}</p>}
       <div class="vbody">
         <Sidebar
           live={live}
           section={section}
           open={menuOpen}
+          signedOut={s.signedOut}
+          confirmOut={confirmOut}
+          setConfirmOut={setConfirmOut}
           onSelect={(x) => {
             setSection(x);
             setMenuOpen(false);

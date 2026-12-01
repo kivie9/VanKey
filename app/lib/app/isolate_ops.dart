@@ -44,6 +44,12 @@ Future<VaultSession> isoRewrap(VaultSession session, String passphrase, Argon2Pa
       return session;
     });
 
+/// Bản sao của phiên mang mã khôi phục mới; phiên gốc không đổi cho tới khi người gọi nhận bản sao.
+Future<(VaultSession, RecoveryKey)> isoWithNewRecovery(VaultSession session, [RecoveryKey? use]) => Isolate.run(() async {
+      final key = await session.regenerateRecoveryKey(use);
+      return (session, key);
+    });
+
 Future<String> isoAuthKey(String username, String password) => Isolate.run(() => CloudflareApi.deriveAuthKey(username, password));
 
 Future<String> isoLegacyAuthKey(String username, String password) => Isolate.run(() => CloudflareApi.deriveLegacyAuthKey(username, password));

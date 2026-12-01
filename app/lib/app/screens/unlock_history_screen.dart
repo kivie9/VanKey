@@ -13,6 +13,7 @@ String _methodLabel(UnlockEvent e) {
     UnlockMethod.password => tr('Mật khẩu'),
     UnlockMethod.recovery => tr('Mã khôi phục'),
     UnlockMethod.biometric => tr('Sinh trắc học'),
+    UnlockMethod.recoveryReset => tr('Đặt lại bằng mã khôi phục'),
     UnlockMethod.remembered => tr('Tự mở (không khóa)'),
     UnlockMethod.signIn => tr('Đăng nhập trên thiết bị'),
     UnlockMethod.reauth => tr('Xác thực lại'),

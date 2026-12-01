@@ -4,6 +4,7 @@ import '../errors.dart';
 import '../vault/merge.dart';
 import '../vault/models.dart';
 import '../vault/vault_session.dart';
+import 'account_api.dart';
 import 'sync_provider.dart';
 
 /// Trạng thái cần giữ giữa các lần đồng bộ (do tầng app lưu xuống đĩa).
@@ -30,7 +31,15 @@ final class SyncOutcome {
     required this.conflicts,
     required this.uploaded,
     required this.changedLocal,
+    this.untrustedSlots = false,
+    this.resetPending,
   });
+
+  /// Yêu cầu đặt lại mật khẩu đang chờ của tài khoản (chỉ máy chủ VanKey).
+  final ResetPending? resetPending;
+
+  /// Khe khóa trên máy chủ khác máy này và không xác thực được (xem [SlotsSync.untrusted]).
+  final bool untrustedSlots;
 
   /// Dữ liệu sau gộp (đã đặt vào `session.payload`).
   final VaultData data;
@@ -101,7 +110,8 @@ final class SyncService {
 
       final r = mergeVaults(local: local, remote: remoteData, base: base);
       final slotsNewerLocally = session.slotsRev > remoteHeader.slotsRev;
-      session.adoptSlotsFrom(remoteHeader);
+      // Cả file đã giải mã được bằng vault key (header là AAD), nên khe khóa trong đó là thật.
+      await session.adoptSlotsFrom(remoteHeader, authenticated: true);
 
       if (!r.changesRemote && !slotsNewerLocally) {
         session.payload = r.merged.toJson();

@@ -4,7 +4,7 @@ import 'package:vankey/app/screens/onboarding_screen.dart';
 import 'package:vankey/app/vault_controller.dart';
 
 Future<void> _open(WidgetTester tester) async {
-  await tester.binding.setSurfaceSize(const Size(420, 1100));
+  await tester.binding.setSurfaceSize(const Size(420, 1300));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(MaterialApp(home: OnboardingScreen(controller: VaultController(), serverOnly: false)));
 }
@@ -73,9 +73,12 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Nhập lại mật khẩu'), 'mat-khau-du-dai-1');
     await tester.pump();
     expect(_enabled(tester), isFalse, reason: 'chưa đồng ý Điều khoản và Chính sách quyền riêng tư');
-    await tester.tap(find.byType(Checkbox));
+    // Ô khôi phục bằng recovery key là tùy chọn, mặc định tắt.
+    final optIn = find.widgetWithText(CheckboxListTile, 'Cho phép khôi phục tài khoản bằng recovery key');
+    expect(tester.widget<CheckboxListTile>(optIn).value, isFalse);
+    await tester.tap(find.byType(Checkbox).last);
     await tester.pump();
-    expect(_enabled(tester), isTrue, reason: 'mã mời không bắt buộc');
+    expect(_enabled(tester), isTrue, reason: 'mã mời và ô khôi phục không bắt buộc');
   });
 
   testWidgets('tự dựng máy chủ: có thêm ô địa chỉ máy chủ và chỉ nhận https', (tester) async {

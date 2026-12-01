@@ -29,7 +29,7 @@ void main() {
 
   test('chèn giá trị vào chuỗi', () {
     Lang.set('en');
-    expect(tr('Đã nhập {p0} mục', {'p0': 3}), 'Imported 3 items');
+    expect(tr('Đã nhập {p0} mục', {'p0': 3}), 'Items imported: 3');
     Lang.set('vi');
     expect(tr('Đã nhập {p0} mục', {'p0': 3}), 'Đã nhập 3 mục');
   });

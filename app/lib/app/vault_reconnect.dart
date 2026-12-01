@@ -82,11 +82,11 @@ extension VaultReconnect on VaultController {
     } on CloudflareApiException catch (e) {
       return ConnectFailed(_apiText(e));
     } on SyncNetworkException catch (e) {
-      return ConnectFailed(tr('Không kết nối được máy chủ ({p0}).', {'p0': e.message}));
+      return ConnectFailed(tr('Không kết nối được máy chủ ({p0}).', {'p0': errorText(e.message)}));
     } on SyncAuthException catch (e) {
-      return ConnectFailed(e.message);
+      return ConnectFailed(errorText(e.message));
     } on VaultException catch (e) {
-      return ConnectFailed(tr('Không mở được kho: {p0}', {'p0': e.message}));
+      return ConnectFailed(tr('Không mở được kho: {p0}', {'p0': errorText(e.message)}));
     } finally {
       busy = false;
       _notify();
@@ -128,6 +128,12 @@ extension VaultReconnect on VaultController {
               ? const ConnectNeedsVaultPassword(onServer: true)
               : ConnectFailed(tr('Mật khẩu này không mở được kho.'));
         }
+        // Header không có MAC thì chỉ tin khi khe mã khôi phục giống hệt khe trên máy: người chỉ có token bỏ được
+        // MAC đi rồi làm hỏng khe đó. Khe mật khẩu thì đã chứng minh bằng việc mở được ra đúng khóa kho.
+        if (await probe.checkSlots(header) == SlotsTrust.missing && _recoverySlots(header) != _recoverySlots(vault.header)) {
+          probe.close();
+          return ConnectFailed(errorText(const UntrustedSlotsException().message));
+        }
         final mine = vault.exportKey(), theirs = probe.exportKey();
         final sameKey = base64Encode(mine) == base64Encode(theirs);
         mine.fillRange(0, mine.length, 0);
@@ -167,7 +173,7 @@ extension VaultReconnect on VaultController {
         );
       }
       if (onServer) {
-        vault.adoptSlotsFrom(header, includeSame: true);
+        await vault.adoptSlotsFrom(header, includeSame: true, authenticated: true);
         await _writeNow();
       }
       // Đúng tài khoản cũ thì giữ mốc đồng bộ (gộp ba chiều như thường). Tài khoản khác thì gộp lại từ đầu.
@@ -190,6 +196,7 @@ extension VaultReconnect on VaultController {
       await _unlockStore?.resendAll(vault);
       _notify();
       await syncNow();
+      _registerResetKey(target);
       return ConnectDone(passwordChanged: passwordChanged, recoveryChanged: recoveryChanged, syncError: syncError);
     } finally {
       // Không nối thì gỡ phiên vừa tạo, để máy chủ không giữ thiết bị thừa.

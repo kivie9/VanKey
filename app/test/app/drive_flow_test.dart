@@ -6,6 +6,8 @@ import 'package:vankey/app/vault_controller.dart';
 import 'package:vankey/core/vault/models.dart';
 import 'package:vankey/core/vault/vault_session.dart';
 
+import '../helpers/temp_dir.dart';
+
 import '../helpers/mock_drive.dart';
 
 /// Tài khoản Google giả: không có giao diện, token luôn là token tốt của Drive giả.
@@ -59,7 +61,7 @@ void main() {
 
   tearDown(() async {
     await drive.stop();
-    tmp.deleteSync(recursive: true);
+    await deleteTempDir(tmp);
   });
 
   test('máy A: đăng nhập Google, Drive trống → tạo kho bằng một mật khẩu, lưu mã khôi phục rồi đồng bộ lên Drive', () async {

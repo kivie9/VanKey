@@ -86,6 +86,30 @@ extension VaultBiometric on VaultController {
     return null;
   }
 
+  /// Bật mở khóa bằng sinh trắc từ kho đang mở, không cần mật khẩu: để thiết bị còn mở lại được kho trong lúc chờ đặt
+  /// lại mật khẩu. Chỉ làm được khi khóa gắn với phần cứng (Android, Windows), vì nơi khác phải cất mật khẩu.
+  /// `true` nếu sinh trắc đã bật.
+  Future<bool> enableBiometricFromSession() async {
+    if (biometricEnabled) return true;
+    final s = _session;
+    if (s == null || !_bioBound || !await biometricAvailable()) return false;
+    final key = s.exportKey();
+    try {
+      final blob = await external(
+        () => PlatformBridge.bioEncrypt(key, title: tr('Xác nhận để bật mở khóa bằng vân tay'), cancel: tr('Hủy')),
+      );
+      await VaultController._secure.writeOrThrow(VaultController._bioBlobKey, base64Encode(blob));
+    } on Object {
+      return false;
+    } finally {
+      key.fillRange(0, key.length, 0);
+    }
+    biometricEnabled = true;
+    bioNeedsReenable = false;
+    _notify();
+    return true;
+  }
+
   Future<void> disableBiometric() async {
     await VaultController._secure.deleteAll([VaultController._bioKey, VaultController._bioBlobKey]);
     await PlatformBridge.bioDelete();

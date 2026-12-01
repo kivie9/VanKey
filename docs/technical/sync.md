@@ -34,8 +34,8 @@ All need an access token.
 |---|---|
 | `GET /v2/vault` | `{vaultId, header, headerVersion, keyEpoch, seq}`, or 404 `no_vault` |
 | `POST /v2/vault` `{header}` | Creates an empty vault (409 if one exists) |
-| `PUT /v2/vault/header` `{header}`, `If-Match: "h<n>"` | New key slots (password or recovery key change) |
-| `GET /v2/changes?since=<seq>` | `{records: [{id, rev, seq, blob}], next, more, headerVersion, keyEpoch}`, ordered by `seq`; a page holds at most 100 records or about 2 MB |
+| `PUT /v2/vault/header` `{header}`, `If-Match: "h<n>"` | New key slots (password or recovery key change). If the recovery slot changes, account recovery by recovery key is turned off (section 6) |
+| `GET /v2/changes?since=<seq>` | `{records: [{id, rev, seq, blob}], next, more, headerVersion, keyEpoch}`, ordered by `seq`; a page holds at most 100 records or about 2 MB. Also `resetPending` (section 6) |
 | `POST /v2/records` `{keyEpoch, changes: [{id, expectedRev, blob}]}` | `expectedRev` 0 means create. Each change reports `{id, ok, rev}`. A wrong `keyEpoch` rejects the whole request (409 `key_epoch`) |
 
 Writes take a new `seq` and store the row in one `D1.batch` transaction, so a reader that sees a `seq` also sees every lower one. Limits: 20 changes and 2 MB per request, 256 KB per record, 5,000 records and 10 MB per account. The path `/vault` is not used and answers 426.
@@ -73,7 +73,7 @@ The web app is read-only: it keeps the records encrypted in IndexedDB, downloads
 Stored apart from the vault, so unlocking never rewrites a vault record.
 
 - **Server:** table `unlock_events` (`seq`, `user_id`, `event_id`, `created_at`, `blob`), one row per event, append only. The newest 500 rows per account are kept. It is deleted with the account and is **not** in the R2 backup.
-- **Encryption:** the record format of section 2 with its own key, `HKDF-SHA256(ikm = vault key, salt = empty, info = "vankey/unlock/v1")`, and AAD `vankey/unlock/v1|<vaultId>|<eventId>|0`. Plaintext: `{at, device, name, method, ok}`. `method` is `password`, `recovery`, `biometric`, `remembered`, `signIn` or `reauth`; `ok: false` is a wrong entry.
+- **Encryption:** the record format of section 2 with its own key, `HKDF-SHA256(ikm = vault key, salt = empty, info = "vankey/unlock/v1")`, and AAD `vankey/unlock/v1|<vaultId>|<eventId>|0`. Plaintext: `{at, device, name, method, ok}`. `method` is `password`, `recovery`, `recoveryReset`, `biometric`, `remembered`, `signIn` or `reauth`; `ok: false` is a wrong entry.
 - **API** (access token required): `POST /v2/unlock-events` `{events: [{id, blob}]}` takes 1 to 20 events of at most 1 KB each and answers 204; an ID that already exists is ignored. `GET /v2/unlock-events` returns `{events: [{id, createdAt, blob}]}`, newest first.
 - **App:** events and the IDs not yet sent are kept in `unlock_history.bin`, encrypted with the same key. Unsent events go out after a successful vault sync. The history is downloaded only when its screen is opened; a row that does not decrypt is skipped. Wrong entries made while the vault is locked wait in the OS secure storage (time and method only) until the next unlock.
 - **Without the VanKey server** (Google Drive or folder sync), each device has only its own history.
@@ -90,3 +90,42 @@ The server cannot read or alter unlock events or invent new ones, but it can del
 
 - **Rotating the vault key:** `rotateVaultKey` exists in the core but no screen uses it. `key_epoch` is reserved; rotation would need to replace the header and every record atomically.
 - Checking D1's current per-request limits against the chosen 20 changes per request on the real service.
+
+## 6. Forgotten password
+
+Key slots from the server are only adopted when authenticated: see [vault-format.md](vault-format.md) section 5.4. The server never receives a password, recovery key or vault key; it stores PBKDF2 hashes of two values derived on the device.
+
+```
+salt            = SHA-256("<label>|<username>")[0..16]
+recoveryAuthKey = HKDF-SHA256(ikm = 15 recovery key bytes, salt (label "vankey-recovery-auth-v1"), info = "vankey/recovery-auth/v1")
+resetAuthKey    = HKDF-SHA256(ikm = vault key,            salt (label "vankey-vault-reset-auth-v1"), info = "vankey/vault-reset/v1")
+```
+
+### Recovery by recovery key (off by default)
+
+| Request | Auth | Does |
+|---|---|---|
+| `GET /auth/recovery` | token | `{enabled}` |
+| `PUT /auth/recovery` `{authKey, recoveryAuthKey, header?, headerVersion?}` | token + password | Turn on or replace. With a header, header and verifier change together or not at all |
+| `DELETE /auth/recovery` `{authKey}` | token + password | Turn off |
+| `POST /auth/recover/begin` `{username, recoveryAuthKey}` | verifier | `{vaultId, header, headerVersion}` |
+| `POST /auth/recover/complete` `{username, recoveryAuthKey, newAuthKey, newRecoveryAuthKey, header, headerVersion, deviceName}` | verifier | In one transaction: new password, verifier and header; every device removed; returns a new session |
+
+Unknown user, feature off and wrong key all answer 401 `invalid_recovery`. `/auth/register` also accepts an optional `recoveryAuthKey`.
+
+### Reset from a device that can still open the vault (on by default)
+
+The app registers `resetAuthKey` whenever it has the password (it needs `authKey`, so a stolen token cannot register its own), unless the user turned the feature off.
+
+| Request | Auth | Does |
+|---|---|---|
+| `GET /auth/vault-reset` | token | `{registered, off, now, pending}` |
+| `PUT` / `DELETE /auth/vault-reset` | token + password | Turn on (register) / turn off |
+| `POST /auth/vault-reset/request` `{resetAuthKey}` | token + vault proof | `{readyAt, expiresAt, now}`: 48 hours to wait, then 7 days to finish |
+| `POST /auth/vault-reset/cancel` `{authKey}` or `{resetAuthKey}` | token | The password cancels any request; the vault proof only the caller's own |
+| `POST /auth/vault-reset/complete` `{resetAuthKey, newAuthKey, header, headerVersion}` | token + vault proof | Only from the requesting device, after `readyAt`: new password and header, other devices removed |
+
+One pending request per account. It is dropped by any successful password check (sign-in included), and is void once the requesting device is removed, signed out or expired. `pending` and `resetPending` are `null` or `{own, deviceName, requestedAt, readyAt, expiresAt}`, so every syncing device can warn the owner. There is no notification outside the app.
+
+Failed verifiers are counted separately from sign-in (`recover:*`, `reset:*`), with the same limits.
+

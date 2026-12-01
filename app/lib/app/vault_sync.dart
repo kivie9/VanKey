@@ -62,8 +62,9 @@ extension VaultSync on VaultController {
     });
     _applySyncConfig();
     _syncState = const SyncState();
-    conflicts = [];
     syncError = null;
+    serverKeysUntrusted = false;
+    resetPending = null;
     await _syncStateFile.delete();
     _notify();
   }
@@ -108,19 +109,25 @@ extension VaultSync on VaultController {
       }
       out.data.observeVersions(clock);
       var merged = out.data;
+      var found = out.conflicts;
       if (!identical(data, snapshot)) {
         // Người dùng sửa trong lúc đang đồng bộ: gộp ba chiều (gốc = bản lúc bắt đầu) để không ghi đè mất phần vừa sửa.
         editedDuringSync = true;
-        merged = mergeVaults(
+        final again = mergeVaults(
           local: data,
           remote: out.data,
           base: snapshot,
-        ).merged;
+        );
+        merged = again.merged;
+        found = [...found, ...again.conflicts];
       }
       data = merged;
       s.payload = data.toJson();
       _syncState = out.state;
-      conflicts = out.conflicts;
+      serverKeysUntrusted = out.untrustedSlots;
+      resetPending = out.resetPending;
+      // Lưu bản thua trước khi ghi kho đã nhận bản thắng: app tắt giữa chừng cũng không mất bản nào.
+      await _setConflicts(pendingConflicts(conflicts, found, data));
       lastSync = DateTime.now();
       await _writeNow();
       await _saveSyncState();
@@ -131,11 +138,11 @@ extension VaultSync on VaultController {
       syncStatus = SyncStatus.error;
       syncError = tr(
         'Không kết nối được nơi đồng bộ ({p0}). Dữ liệu trên máy vẫn an toàn, sẽ thử lại sau.',
-        {'p0': e.message},
+        {'p0': errorText(e.message)},
       );
     } on SyncAuthException catch (e) {
       syncStatus = SyncStatus.error;
-      syncError = tr('Cần đăng nhập lại: {p0}', {'p0': e.message});
+      syncError = tr('Cần đăng nhập lại: {p0}', {'p0': errorText(e.message)});
       if (p is CloudflareSync && identical(provider, p)) await _setSessionRejected(true);
     } on AuthenticationFailedException {
       syncStatus = SyncStatus.error;
@@ -144,8 +151,13 @@ extension VaultSync on VaultController {
       );
     } on VaultException catch (e) {
       syncStatus = SyncStatus.error;
+      syncError = tr('Không đồng bộ được: {p0}', {'p0': errorText(e.message)});
+    } on FileSystemException catch (e) {
+      syncStatus = SyncStatus.error;
       syncError = tr('Không đồng bộ được: {p0}', {'p0': e.message});
     } finally {
+      // Lỗi lạ nào cũng không được để trạng thái kẹt ở "đang đồng bộ": khi đó mọi lần đồng bộ sau bị bỏ qua.
+      if (syncStatus == SyncStatus.syncing) syncStatus = SyncStatus.error;
       _notify();
       if (editedDuringSync) {
         _scheduleSync(); // bản vừa sửa chưa lên nơi đồng bộ: hẹn đồng bộ lại
@@ -153,13 +165,62 @@ extension VaultSync on VaultController {
     }
   }
 
+  /// Ghi đè khe khóa trên máy chủ bằng khe của máy này. Chỉ gọi sau khi người dùng đã xác thực lại và đồng ý:
+  /// mật khẩu và mã khôi phục của máy này thành bản có hiệu lực cho mọi thiết bị. Trả lời báo lỗi, hoặc `null`.
+  Future<String?> repairServerKeys() async {
+    final p = provider;
+    final s = _session;
+    if (p is! CloudflareSync || s == null) return tr('Chưa đăng nhập tài khoản máy chủ.');
+    await _syncRun?.catchError((Object _) {});
+    try {
+      final info = await p.fetchVault();
+      if (info == null || info.vaultId != s.vaultId) return tr('Kho trên máy chủ không khớp với kho trên máy này.');
+      await s.outrankSlots(VaultHeader.fromJson(info.header).slotsRev);
+      await _writeNow();
+      await p.updateHeader(s.serverHeaderJson, info.headerVersion);
+    } on SyncConflictException {
+      return tr('Kho trên máy chủ vừa thay đổi. Thử lại.');
+    } on SyncNetworkException catch (e) {
+      return tr('Không kết nối được máy chủ ({p0}).', {'p0': errorText(e.message)});
+    } on SyncAuthException catch (e) {
+      return errorText(e.message);
+    } on CloudflareApiException catch (e) {
+      return _apiText(e);
+    } on VaultException catch (e) {
+      return errorText(e.message);
+    }
+    serverKeysUntrusted = false;
+    _notify();
+    await syncNow();
+    return null;
+  }
+
   /// Chọn bản cho một mục xung đột.
   void resolveConflictChoice(ItemConflict c, ConflictChoice choice) {
-    upsert(resolveConflict(c, choice, clock: clock));
-    conflicts = [
+    unawaited(_setConflicts([
       for (final x in conflicts)
-        if (x.id != c.id) x,
-    ];
+        if (!identical(x, c)) x,
+    ]));
+    // Chọn bản đã thắng nghĩa là giữ cái đang dùng. Không ghi lại bản trong danh sách: mục có thể đã được sửa tiếp.
+    if ((choice == ConflictChoice.keepLocal) != c.localWon) {
+      upsert(resolveConflict(c, choice, clock: clock));
+    }
     _notify();
+  }
+
+  /// Đổi danh sách xung đột và ghi xuống đĩa (khi có phiên đang mở).
+  Future<void> _setConflicts(List<ItemConflict> next) {
+    if (next.isEmpty && conflicts.isEmpty) return Future<void>.value();
+    conflicts = next;
+    final s = _session;
+    return s == null ? Future<void>.value() : _conflictStore.save(s, next);
+  }
+
+  /// Đọc lại các xung đột chưa xử lý khi mở kho.
+  Future<void> _loadConflicts(VaultSession session) async {
+    final saved = await _conflictStore.load(session);
+    final next = pendingConflicts(saved, const [], data);
+    conflicts = next;
+    if (next.length != saved.length) await _conflictStore.save(session, next);
   }
 }

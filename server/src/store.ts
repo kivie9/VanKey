@@ -13,6 +13,34 @@ export interface User {
   termsVersion?: string;
   /** Thời điểm đồng ý (giây, 0 nếu không có). */
   termsAt?: number;
+  /** Mã kiểm tra dẫn xuất từ recovery key; null = chưa bật khôi phục bằng recovery key. */
+  recovery?: Verifier | null;
+  /** Mã kiểm tra dẫn xuất từ vault key; null = chưa đăng ký đặt lại từ thiết bị còn kho. */
+  vaultReset?: Verifier | null;
+  /** Người dùng đã tắt việc đặt lại từ thiết bị còn kho: app không tự đăng ký lại. */
+  resetOff?: boolean;
+  /** Yêu cầu đặt lại đã gửi, chưa hoàn tất hay hủy. Có thể đã hết hiệu lực: xem `pendingInfo` trong handler. */
+  pendingReset?: PendingReset | null;
+}
+
+/** Bản băm PBKDF2 của một mã kiểm tra, cùng cách với mật khẩu. */
+export interface Verifier {
+  salt: Uint8Array;
+  hash: Uint8Array;
+  iter: number;
+}
+
+export interface PendingReset {
+  deviceId: string;
+  /** Giây UNIX. */
+  requestedAt: number;
+  readyAt: number;
+}
+
+export interface PasswordUpdate {
+  salt: Uint8Array;
+  pwHash: Uint8Array;
+  kdfIter: number;
 }
 
 export interface Device {
@@ -116,8 +144,28 @@ export interface Store {
   getVaultMeta(userId: string): Promise<VaultMeta | null>;
   /** Tạo kho (headerVersion 1, keyEpoch 1, seq 0). Trả về false nếu tài khoản đã có kho. */
   createVaultMeta(userId: string, vaultId: string, header: string): Promise<boolean>;
-  /** Thay header, chỉ khi đang ở đúng `expectedVersion`. */
-  updateVaultHeader(userId: string, expectedVersion: number, header: string): Promise<boolean>;
+  /** Thay header, chỉ khi đang ở đúng `expectedVersion`. [dropRecovery]: xóa luôn mã kiểm tra recovery, cùng giao dịch. */
+  updateVaultHeader(userId: string, expectedVersion: number, header: string, dropRecovery?: boolean): Promise<boolean>;
+
+  setRecovery(userId: string, v: Verifier | null): Promise<void>;
+  /** Thay header và mã kiểm tra recovery cùng lúc; header không ở đúng phiên bản thì không đổi gì. */
+  updateHeaderAndRecovery(userId: string, expectedVersion: number, header: string, v: Verifier): Promise<boolean>;
+  /**
+   * Đặt lại mật khẩu bằng recovery key, trong một giao dịch: gỡ mọi thiết bị, thay mật khẩu, mã kiểm tra và header, bỏ
+   * yêu cầu đang chờ. Chỉ khi mã kiểm tra vẫn là [oldHash] và header ở đúng [expectedVersion].
+   */
+  completeRecovery(userId: string, oldHash: Uint8Array, expectedVersion: number, header: string, password: PasswordUpdate, next: Verifier): Promise<boolean>;
+
+  /** Đặt mã kiểm tra vault key. [v] null: xóa mã và yêu cầu đang chờ. */
+  setVaultReset(userId: string, v: Verifier | null, off: boolean): Promise<void>;
+  /** Ghi yêu cầu đặt lại, chỉ khi yêu cầu đang lưu vẫn là của [previousDevice] (null = chưa có). */
+  startReset(userId: string, previousDevice: string | null, pending: PendingReset): Promise<boolean>;
+  clearReset(userId: string): Promise<void>;
+  /**
+   * Hoàn tất đặt lại, trong một giao dịch: gỡ thiết bị khác, thay mật khẩu và header, bỏ yêu cầu. Chỉ khi yêu cầu vẫn là
+   * [pending] và header ở đúng [expectedVersion].
+   */
+  completeReset(userId: string, pending: PendingReset, expectedVersion: number, header: string, password: PasswordUpdate, dropRecovery: boolean): Promise<boolean>;
   /** Dung lượng đang dùng, kèm phần thuộc về các id sắp ghi. */
   usage(userId: string, ids: string[]): Promise<Usage>;
   /** Các dòng có `seq > since`, sắp theo `seq`, nhiều nhất `limit` dòng. */

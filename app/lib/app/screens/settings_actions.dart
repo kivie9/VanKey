@@ -53,7 +53,7 @@ extension _SettingsActions on SettingsTab {
           title: Text(tr('Tắt tự khóa?')),
           content: Text(
             tr(
-              'Khóa mở kho sẽ được cất trên máy này để mở app là vào thẳng, không hỏi mật khẩu. Ai cầm được điện thoại đang mở khóa màn hình là xem được toàn bộ mật khẩu và mã 2FA của bạn. Chỉ nên chọn nếu điện thoại luôn có khóa màn hình và không ai khác dùng.',
+              'Khóa mở kho sẽ được cất trên máy này để mở app là vào thẳng, không hỏi mật khẩu. Ai cầm được thiết bị đang mở khóa màn hình là xem được toàn bộ mật khẩu và mã 2FA của bạn. Chỉ nên chọn nếu điện thoại luôn có khóa màn hình và không ai khác dùng.',
             ),
           ),
           actions: [
@@ -91,14 +91,7 @@ extension _SettingsActions on SettingsTab {
                 padding: const EdgeInsets.only(bottom: Gap.sm),
                 child: Text(hint),
               ),
-            TextField(
-              controller: ctrl,
-              obscureText: true,
-              autofocus: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(labelText: tr('Mật khẩu kho')),
-            ),
+            SecretField(controller: ctrl, autofocus: true, decoration: InputDecoration(labelText: tr('Mật khẩu kho'))),
           ],
         ),
         actions: [
@@ -148,71 +141,6 @@ extension _SettingsActions on SettingsTab {
     final messenger = ScaffoldMessenger.of(context);
     final err = await controller.changeVaultPassword(r.$1, r.$2);
     messenger.showMessage(err ?? tr('Đã đổi mật khẩu'));
-  }
-
-  Future<void> _recovery(BuildContext context) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Tạo mã khôi phục mới?')),
-        content: Text(
-          tr('Mã cũ (nếu có) sẽ không dùng được nữa. Mã mới chỉ hiện một lần.'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(tr('Hủy')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('Tạo')),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !context.mounted) return;
-    // Mã khôi phục mở được cả kho: luôn hỏi lại.
-    if (!await ensureVerified(context, controller, always: true) || !context.mounted) return;
-    final key = await controller.newRecoveryKey();
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Mã khôi phục')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr(
-                'Cất ở nơi an toàn, ngoài chiếc điện thoại này. Đây là cách duy nhất mở lại kho khi quên mật khẩu hoặc mất máy.',
-              ),
-            ),
-            const SizedBox(height: Gap.md),
-            SelectableText(
-              key,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                fontFamily: Fonts.mono,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                copyText(ctx, key, what: tr('Đã chép mã khôi phục')),
-            child: Text(tr('Chép')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Tôi đã lưu')),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _export(BuildContext context) async {

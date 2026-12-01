@@ -10,7 +10,7 @@ void main() {
 
   test('mã lỗi app so khớp vẫn có trong server/src/errors.ts', () {
     final errors = File('${serverSrc.path}/errors.ts').readAsStringSync();
-    for (final code in [ApiErrorCode.invalidCredentials, ApiErrorCode.wrongPassword, ApiErrorCode.noVault]) {
+    for (final code in ApiErrorCode.all) {
       expect(errors, contains("'$code'"), reason: code);
     }
   }, skip: serverSrc.existsSync() ? false : 'không có thư mục server');

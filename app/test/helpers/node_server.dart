@@ -17,7 +17,7 @@ class NodeServer {
   }
 
   /// Máy chủ thử cho đăng ký mở. [registerCode] != null thì bật mã mời.
-  static Future<NodeServer> start({String? registerCode}) async {
+  static Future<NodeServer> start({String? registerCode, int? resetDelay}) async {
     final sock = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final port = sock.port;
     await sock.close();
@@ -25,7 +25,7 @@ class NodeServer {
       'node',
       ['dev/serve.ts', '$port'],
       workingDirectory: '../server',
-      environment: {'REGISTER_CODE': ?registerCode},
+      environment: {'REGISTER_CODE': ?registerCode, 'RESET_DELAY': ?resetDelay?.toString()},
     );
     final ready = Completer<void>();
     p.stdout.transform(utf8.decoder).listen((s) {

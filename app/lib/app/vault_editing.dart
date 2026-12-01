@@ -8,6 +8,10 @@ extension VaultEditing on VaultController {
     data = change(data);
     data.observeVersions(clock); // mục nhập từ file khác có thể mang phiên bản mới hơn đồng hồ máy này
     _session?.payload = data.toJson();
+    if (conflicts.isNotEmpty) {
+      final next = pendingConflicts(conflicts, const [], data);
+      if (next.length != conflicts.length) unawaited(_setConflicts(next));
+    }
     _notify();
     if (_session == null) return; // chưa có phiên (test): không có gì để lưu
     _saveTimer?.cancel();

@@ -91,8 +91,8 @@ extension VaultCloudflare on VaultController {
   }
 
   String _apiText(CloudflareApiException e) => e.retryAfter != null
-      ? tr('{p0} (chờ {p1} giây)', {'p0': e.message, 'p1': e.retryAfter!})
-      : e.message;
+      ? tr('{p0} (chờ {p1} giây)', {'p0': errorText(e.message), 'p1': e.retryAfter!})
+      : errorText(e.message);
 
   /// Tạo tài khoản máy chủ VÀ kho mới bằng MỘT mật khẩu: đăng ký → tạo kho → (sau khi lưu mã khôi phục) đẩy kho lên.
   /// Trả về lỗi hiển thị, hoặc null nếu thành công (khi đó [pendingRecovery] có mã khôi phục cần người dùng lưu).
@@ -101,6 +101,7 @@ extension VaultCloudflare on VaultController {
     required String username,
     required String password,
     String registerCode = '',
+    bool enableRecovery = false,
   }) async {
     final base = url.trim();
     if (!VaultController.isAllowedServerUrl(base)) {
@@ -122,11 +123,17 @@ extension VaultCloudflare on VaultController {
         VaultController._deviceName,
         registerCode: registerCode.trim(),
       );
-      return await _createVaultForAccount(base, name, password, s);
+      final failed = await _createVaultForAccount(base, name, password, s);
+      if (failed == null) {
+        recoverySetupFailed = false;
+        if (enableRecovery) recoverySetupFailed = !await _enableRecoveryFor(name, authKey, pendingRecovery!);
+        _registerResetKey(password);
+      }
+      return failed;
     } on CloudflareApiException catch (e) {
       return _apiText(e);
     } on SyncNetworkException catch (e) {
-      return tr('Không kết nối được máy chủ ({p0}).', {'p0': e.message});
+      return tr('Không kết nối được máy chủ ({p0}).', {'p0': errorText(e.message)});
     } finally {
       busy = false;
       _notify();
@@ -212,18 +219,20 @@ extension VaultCloudflare on VaultController {
       } on VaultException catch (e) {
         await _cfApi.logout(s);
         return (
-          error: tr('Không mở được kho: {p0}', {'p0': e.message}),
+          error: tr('Không mở được kho: {p0}', {'p0': errorText(e.message)}),
           vaultMismatch: false,
         );
       }
       await _adoptDownloadedVault(base, name, s, session, downloaded);
       await _remember();
+      await _noteChecked(PreventionPolicy.password);
+      _registerResetKey(password);
       return (error: null, vaultMismatch: false);
     } on CloudflareApiException catch (e) {
       return (error: _apiText(e), vaultMismatch: false);
     } on SyncNetworkException catch (e) {
       return (
-        error: tr('Không kết nối được máy chủ ({p0}).', {'p0': e.message}),
+        error: tr('Không kết nối được máy chủ ({p0}).', {'p0': errorText(e.message)}),
         vaultMismatch: false,
       );
     } finally {
@@ -247,8 +256,9 @@ extension VaultCloudflare on VaultController {
     String username,
     CloudflareSession s,
     VaultSession session,
-    SyncOutcome downloaded,
-  ) async {
+    SyncOutcome downloaded, {
+    String method = UnlockMethod.signIn,
+  }) async {
     _session = session;
     session.payload = downloaded.data.toJson();
     await VaultStorage.writeAtomic(_file, await session.save());
@@ -266,7 +276,8 @@ extension VaultCloudflare on VaultController {
     noPassword = false;
     _markVerified();
     phase = Phase.unlocked;
-    await _logUnlock(UnlockMethod.signIn);
+    await _logUnlock(method);
+    unawaited(_startChecks());
     _scheduleSync();
     _scheduleNotifications();
   }
@@ -388,7 +399,7 @@ extension VaultCloudflare on VaultController {
         );
       } on VaultException catch (e) {
         await _cfApi.logout(s);
-        return tr('Không mở được kho: {p0}', {'p0': e.message});
+        return tr('Không mở được kho: {p0}', {'p0': errorText(e.message)});
       }
       await _adoptDownloadedVault(base, name, s, session, downloaded);
       await _remember();
@@ -396,7 +407,7 @@ extension VaultCloudflare on VaultController {
     } on CloudflareApiException catch (e) {
       return _apiText(e);
     } on SyncNetworkException catch (e) {
-      return tr('Không kết nối được máy chủ ({p0}).', {'p0': e.message});
+      return tr('Không kết nối được máy chủ ({p0}).', {'p0': errorText(e.message)});
     } on InvalidInputException {
       return tr('Mã khôi phục không đúng định dạng');
     } finally {

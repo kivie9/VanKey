@@ -6,6 +6,8 @@ import '../../core/vault/search.dart';
 import '../vault_controller.dart';
 import '../item_actions.dart';
 import '../theme.dart';
+import 'forgot_password_screen.dart';
+import '../widgets/account_banners.dart';
 import '../widgets/common.dart';
 import '../widgets/tag_badge.dart';
 import '../widgets/ui.dart';
@@ -45,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _warnFailedAttempts();
       _promptIfRejected();
+      if (mounted) offerNewPasswordAfterRecovery(context, widget.controller);
     });
   }
 
@@ -163,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
               SafeArea(
                 child: Column(
                   children: [
-                    SessionRejectedBanner(controller: c),
+                    AccountBanners(controller: c),
                     Expanded(child: body),
                   ],
                 ),

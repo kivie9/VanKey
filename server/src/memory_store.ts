@@ -1,4 +1,5 @@
-import type { Attempt, Device, RecordChange, Store, UnlockEvent, Usage, User, VaultMeta, VaultRecord, WriteResult } from './store.ts';
+import type { Attempt, Device, PasswordUpdate, PendingReset, RecordChange, Store, UnlockEvent, Usage, User, VaultMeta, VaultRecord, Verifier, WriteResult } from './store.ts';
+import { timingSafeEqual } from './util.ts';
 
 /** Lưu trong bộ nhớ: cho test và chạy thử cục bộ. Mọi thay đổi chạy đồng bộ nên tự nhiên là nguyên tử. */
 export class MemoryStore implements Store {
@@ -12,7 +13,7 @@ export class MemoryStore implements Store {
   unlocks = new Map<string, UnlockEvent[]>();
 
   async userByUsername(username: string): Promise<User | null> {
-    for (const u of this.users.values()) if (u.username === username) return u;
+    for (const u of this.users.values()) if (u.username === username) return { ...u };
     return null;
   }
 
@@ -21,7 +22,8 @@ export class MemoryStore implements Store {
   }
 
   async userById(id: string): Promise<User | null> {
-    return this.users.get(id) ?? null;
+    const u = this.users.get(id);
+    return u ? { ...u } : null;
   }
 
   async createUser(u: User): Promise<boolean> {
@@ -54,7 +56,7 @@ export class MemoryStore implements Store {
 
   async deviceWithUser(deviceId: string): Promise<{ device: Device; user: User } | null> {
     const device = await this.deviceById(deviceId);
-    const user = device && this.users.get(device.userId);
+    const user = device && (await this.userById(device.userId));
     return device && user ? { device, user } : null;
   }
 
@@ -96,11 +98,68 @@ export class MemoryStore implements Store {
     return true;
   }
 
-  async updateVaultHeader(userId: string, expectedVersion: number, header: string): Promise<boolean> {
+  async updateVaultHeader(userId: string, expectedVersion: number, header: string, dropRecovery = false): Promise<boolean> {
+    if (!this.swapHeader(userId, expectedVersion, header)) return false;
+    const u = this.users.get(userId);
+    if (u && dropRecovery) u.recovery = null;
+    return true;
+  }
+
+  private swapHeader(userId: string, expectedVersion: number, header: string): boolean {
     const v = this.vaults.get(userId);
     if (!v || v.headerVersion !== expectedVersion) return false;
     v.header = header;
     v.headerVersion += 1;
+    return true;
+  }
+
+  async setRecovery(userId: string, v: Verifier | null): Promise<void> {
+    const u = this.users.get(userId);
+    if (u) u.recovery = v;
+  }
+
+  async updateHeaderAndRecovery(userId: string, expectedVersion: number, header: string, v: Verifier): Promise<boolean> {
+    const u = this.users.get(userId);
+    if (!u || !this.swapHeader(userId, expectedVersion, header)) return false;
+    u.recovery = v;
+    return true;
+  }
+
+  async completeRecovery(userId: string, oldHash: Uint8Array, expectedVersion: number, header: string, password: PasswordUpdate, next: Verifier): Promise<boolean> {
+    const u = this.users.get(userId);
+    if (!u?.recovery || !timingSafeEqual(u.recovery.hash, oldHash) || !this.swapHeader(userId, expectedVersion, header)) return false;
+    Object.assign(u, password, { recovery: next, pendingReset: null });
+    for (const d of this.devices.values()) if (d.userId === userId) d.revoked = true;
+    return true;
+  }
+
+  async setVaultReset(userId: string, v: Verifier | null, off: boolean): Promise<void> {
+    const u = this.users.get(userId);
+    if (!u) return;
+    u.vaultReset = v;
+    u.resetOff = off;
+    if (!v) u.pendingReset = null;
+  }
+
+  async startReset(userId: string, previousDevice: string | null, pending: PendingReset): Promise<boolean> {
+    const u = this.users.get(userId);
+    if (!u || (u.pendingReset?.deviceId ?? null) !== previousDevice) return false;
+    u.pendingReset = { ...pending };
+    return true;
+  }
+
+  async clearReset(userId: string): Promise<void> {
+    const u = this.users.get(userId);
+    if (u) u.pendingReset = null;
+  }
+
+  async completeReset(userId: string, pending: PendingReset, expectedVersion: number, header: string, password: PasswordUpdate, dropRecovery: boolean): Promise<boolean> {
+    const u = this.users.get(userId);
+    const p = u?.pendingReset;
+    if (!u || p?.deviceId !== pending.deviceId || p.readyAt !== pending.readyAt || !this.swapHeader(userId, expectedVersion, header)) return false;
+    Object.assign(u, password, { pendingReset: null });
+    if (dropRecovery) u.recovery = null;
+    await this.revokeDevicesExcept(userId, pending.deviceId);
     return true;
   }
 
