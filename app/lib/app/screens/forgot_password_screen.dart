@@ -508,7 +508,7 @@ class _RecoverySettingsScreenState extends State<RecoverySettingsScreen> {
                 if (v.error != null) Padding(padding: const EdgeInsets.only(bottom: Gap.md), child: Notice(v.error!, tone: NoticeTone.warn)),
                 SwitchListTile(
                   title: Text(tr('Khôi phục bằng recovery key')),
-                  subtitle: Text(tr('Tên đăng nhập và recovery key đặt được mật khẩu mới ngay, từ bất kỳ thiết bị nào. Mặc định tắt.')),
+                  subtitle: Text(tr('Tên đăng nhập và recovery key đặt được mật khẩu mới ngay, từ bất kỳ thiết bị nào.')),
                   value: v.recovery == true,
                   onChanged: _busy || v.recovery == null ? null : _toggleRecovery,
                 ),

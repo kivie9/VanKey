@@ -8,7 +8,7 @@ import 'package:vankey/app/vault_controller.dart';
 import 'package:vankey/core/vault/models.dart';
 
 const _badKey = 'Khóa 2FA không hợp lệ (chỉ gồm chữ A–Z và số 2–7)';
-const _badName = 'Tên đăng nhập gồm 3 đến 32 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang, bắt đầu bằng chữ hoặc số.';
+String _badName(int min) => 'Tên đăng nhập gồm $min đến 32 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang, bắt đầu bằng chữ hoặc số.';
 
 Future<void> _open(WidgetTester t, Widget page, Size size) async {
   await t.binding.setSurfaceSize(size);
@@ -57,24 +57,27 @@ void main() {
     await t.tap(find.text('Tạo tài khoản').first);
     await t.pump();
     final user = find.widgetWithText(TextField, 'Tên đăng nhập');
-    expect(find.text(_badName), findsNothing);
+    expect(find.text(_badName(6)), findsNothing);
     await t.enterText(user, 'ab');
     await t.pump();
-    expect(find.text(_badName), findsOneWidget);
+    expect(find.text(_badName(6)), findsOneWidget);
     expect(t.widget<TextField>(user).decoration!.errorMaxLines, greaterThan(1));
     expect(t.widget<TextField>(user).decoration!.helperMaxLines, greaterThan(1));
+    await t.enterText(user, 'abcde');
+    await t.pump();
+    expect(find.text(_badName(6)), findsOneWidget, reason: 'tạo mới cần ít nhất 6 ký tự');
     await t.enterText(user, ' Nguoi.Dung ');
     await t.pump();
-    expect(find.text(_badName), findsNothing, reason: 'khoảng trắng và chữ hoa được chuẩn hóa');
+    expect(find.text(_badName(6)), findsNothing, reason: 'khoảng trắng và chữ hoa được chuẩn hóa');
     await t.enterText(user, '');
     await t.pump();
-    expect(find.text(_badName), findsNothing);
+    expect(find.text(_badName(6)), findsNothing);
   });
 
   testWidgets('màn kết nối máy chủ: tên đăng nhập sai quy tắc cũng có lời báo', (t) async {
     await _open(t, CloudflareLoginScreen(controller: VaultController()), const Size(420, 1100));
     await t.enterText(find.widgetWithText(TextField, 'Tên đăng nhập'), 'a b');
     await t.pump();
-    expect(find.text(_badName), findsOneWidget);
+    expect(find.text(_badName(3)), findsOneWidget);
   });
 }

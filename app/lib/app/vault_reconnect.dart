@@ -54,8 +54,8 @@ extension VaultReconnect on VaultController {
     if (!VaultController.isAllowedServerUrl(base)) {
       return ConnectFailed(tr('Địa chỉ máy chủ phải bắt đầu bằng https://'));
     }
-    final name = AccountPolicy.normalizeUsername(username);
-    if (name == null) return ConnectFailed(_badUsername);
+    final name = AccountPolicy.checkUsername(username, registering: register);
+    if (name == null) return ConnectFailed(AccountPolicy.usernameError(registering: register));
     final vault = _session;
     if (vault == null || phase != Phase.unlocked) return ConnectFailed(tr('Mở khóa kho trước rồi mới kết nối được.'));
     // Kho kiểu cũ không đặt mật khẩu: không có gì để làm mật khẩu tài khoản.

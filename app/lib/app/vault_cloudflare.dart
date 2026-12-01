@@ -35,7 +35,7 @@ extension VaultCloudflare on VaultController {
     await VaultController._secure.write(VaultController._cfKey, jsonEncode(s.toJson()));
   }
 
-  String get _badUsername => AccountPolicy.usernameError;
+  String get _badUsername => AccountPolicy.usernameError(registering: false);
 
   /// Đăng nhập máy chủ. Tài khoản tạo trước khi mật khẩu được chuẩn hóa NFKC có thể đang dùng khóa cũ: thử khóa cũ,
   /// đúng thì đổi khóa trên máy chủ sang khóa mới để từ đó mọi thiết bị (mọi kiểu bàn phím) đều đăng nhập được.
@@ -107,8 +107,8 @@ extension VaultCloudflare on VaultController {
     if (!VaultController.isAllowedServerUrl(base)) {
       return tr('Địa chỉ máy chủ phải bắt đầu bằng https://');
     }
-    final name = AccountPolicy.normalizeUsername(username);
-    if (name == null) return _badUsername;
+    final name = AccountPolicy.checkUsername(username, registering: true);
+    if (name == null) return AccountPolicy.usernameError(registering: true);
     final weak = VaultController.newPasswordError(password);
     if (weak != null) return weak;
     busy = true;

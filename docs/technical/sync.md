@@ -101,7 +101,7 @@ recoveryAuthKey = HKDF-SHA256(ikm = 15 recovery key bytes, salt (label "vankey-r
 resetAuthKey    = HKDF-SHA256(ikm = vault key,            salt (label "vankey-vault-reset-auth-v1"), info = "vankey/vault-reset/v1")
 ```
 
-### Recovery by recovery key (off by default)
+### Recovery by recovery key (the sign-up form has it ticked; the user can untick it)
 
 | Request | Auth | Does |
 |---|---|---|

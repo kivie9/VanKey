@@ -72,7 +72,7 @@ class _CloudflareLoginScreenState extends State<CloudflareLoginScreen> {
 
   bool get _valid =>
       VaultController.isAllowedServerUrl(_url.text) &&
-      AccountPolicy.normalizeUsername(_user.text) != null &&
+      AccountPolicy.checkUsername(_user.text, registering: _register && !widget.join) != null &&
       (_register && !widget.join
           ? AccountPolicy.checkNewPassword(_password.text) == null
           : _password.text.isNotEmpty) &&
@@ -280,7 +280,7 @@ class _CloudflareLoginScreenState extends State<CloudflareLoginScreen> {
         type: TextInputType.url,
         helper: tr('Ví dụ: https://vankey.ten-ban.workers.dev'),
       ),
-      _field(_user, tr('Tên đăng nhập'), error: AccountPolicy.usernameFieldError(_user.text)),
+      _field(_user, tr('Tên đăng nhập'), error: AccountPolicy.usernameFieldError(_user.text, registering: _register && !widget.join)),
       _field(
         _password,
         _register && !widget.join

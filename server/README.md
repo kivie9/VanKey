@@ -11,7 +11,7 @@ Runs for free on Cloudflare's free plan. One server can serve many users (200 ac
 
 ## How it works
 
-- Sign in with a **username + password**. Usernames are 3 to 32 characters: lowercase letters, digits, dots, underscores, hyphens. The app derives a key from the password with Argon2id and sends only that key; the server hashes it again with PBKDF2 before storing it. The original password never leaves the device.
+- Sign in with a **username + password**. New usernames are 6 to 32 characters (sign-in still accepts older 3 to 5 character names): lowercase letters, digits, dots, underscores, hyphens. The app derives a key from the password with Argon2id and sends only that key; the server hashes it again with PBKDF2 before storing it. The original password never leaves the device.
 - **One password for both the account and the vault.** The key that opens the vault is derived separately on the app side (different salt, stored in the vault file), so the sign-in key kept by the server cannot open the vault.
 - **Open registration:** anyone can create an account, with limits to protect the free quota: up to `MAX_USERS` accounts (default 200), each IP can register up to 10 times (then locked for 1 hour), each account can have up to 20 devices (the least recently used device is removed).
 - **Invite code (optional):** set the `REGISTER_CODE` secret (at least 12 characters) and account creation requires the exact code. Use it to invite people privately, or to close registration temporarily (set a code nobody knows). A code shorter than 12 characters closes registration.

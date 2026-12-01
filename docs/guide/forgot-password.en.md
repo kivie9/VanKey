@@ -51,12 +51,12 @@ Do this once, while you still know your password:
 
 | Switch | Default | When on |
 |---|---|---|
-| **Recovery by recovery key** | **Off** | Your username and recovery key can set a new password **right away**, from any device |
+| **Recovery by recovery key** | **On** for new accounts (you can untick it). Older accounts: **off** | Your username and recovery key can set a new password **right away**, from any device |
 | **Reset the password from a device** | **On** | A signed-in device that can open the vault can set a new password **after 48 hours**. This switch applies to the whole account |
 
 **Think before turning on recovery by recovery key:** anyone with **both** your username **and** recovery key can take over the account and read the whole vault. Guard the key like a password.
 
-When creating an account, the box **Allow account recovery with the recovery key** turns this on from the start.
+When creating an account, the box **Account recovery with the recovery key** is already ticked. Untick it if you do not want it.
 
 **After updating the app:** unlock with your **password** at least once while online. The app needs that moment to set up "reset from a device". If you forgot your password before updating, that way is not available.
 

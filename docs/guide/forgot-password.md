@@ -51,12 +51,12 @@ Làm một lần, khi vẫn còn nhớ mật khẩu:
 
 | Công tắc | Mặc định | Ý nghĩa khi bật |
 |---|---|---|
-| **Khôi phục bằng recovery key** | **Tắt** | Tên đăng nhập và recovery key đủ để đặt mật khẩu mới **ngay**, trên bất kỳ máy nào |
+| **Khôi phục bằng recovery key** | **Bật** khi tạo tài khoản (bỏ chọn được). Tài khoản tạo trước đó: **tắt** | Tên đăng nhập và recovery key đủ để đặt mật khẩu mới **ngay**, trên bất kỳ máy nào |
 | **Đặt lại mật khẩu từ thiết bị này** | **Bật** | Thiết bị đang đăng nhập và mở được kho đặt được mật khẩu mới **sau 48 giờ**. Công tắc này áp dụng cho cả tài khoản |
 
 **Cân nhắc trước khi bật Khôi phục bằng recovery key:** ai có **cả** tên đăng nhập **lẫn** recovery key sẽ chiếm được tài khoản và đọc được toàn bộ kho. Hãy cất mã cẩn thận như mật khẩu.
 
-Khi tạo tài khoản, ô **Cho phép khôi phục tài khoản bằng recovery key** bật tính năng này ngay từ đầu.
+Khi tạo tài khoản, ô **Khôi phục tài khoản bằng recovery key** được chọn sẵn. Bỏ chọn nếu không muốn.
 
 **Sau khi cập nhật app:** hãy mở khóa bằng **mật khẩu** ít nhất một lần khi có mạng. App cần lúc này để chuẩn bị cách "Đặt lại từ thiết bị". Người đã quên mật khẩu từ trước khi cập nhật sẽ không dùng được cách đó.
 

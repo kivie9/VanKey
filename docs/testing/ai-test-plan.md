@@ -160,7 +160,7 @@ Nếu có test lỗi, chạy lại 3 lần. Ghi tên test và số lần lỗi.
 | ACC-02 | P1 | Ở màn mã khôi phục, thử bấm **Bắt đầu dùng** khi chưa đánh dấu ô xác nhận | Nút bị tắt. Đánh dấu xong mới bấm được và vào kho trống |
 | ACC-03 | P2 | Tạo tài khoản với mật khẩu quá ngắn, rồi mật khẩu dễ đoán | Cả hai bị từ chối, có lời báo rõ (tối thiểu 10 ký tự, đủ khó) |
 | ACC-04 | P2 | Nhập hai mật khẩu khác nhau | Báo **Chưa khớp**, không tạo được |
-| ACC-05 | P2 | Tên đăng nhập `ab`, `_abc`, `co dau cach` | Bị từ chối kèm quy tắc (3–32 ký tự: chữ thường, số, `.` `_` `-`; bắt đầu bằng chữ hoặc số) |
+| ACC-05 | P2 | Tên đăng nhập `ab`, `_abc`, `co dau cach` | Bị từ chối kèm quy tắc (6–32 ký tự: chữ thường, số, `.` `_` `-`; bắt đầu bằng chữ hoặc số). `abcde` cũng bị từ chối khi tạo mới; ở màn đăng nhập tên 3 ký tự vẫn được nhận |
 | ACC-06 | P2 | Tạo tài khoản trùng tên `aitest01` trên thiết bị hoặc dữ liệu app sạch | Bị từ chối, không ghi đè tài khoản cũ |
 | ACC-07 | P1 | Đăng nhập sai mật khẩu vào tài khoản có sẵn | Báo sai tên đăng nhập hoặc mật khẩu, không vào được |
 
@@ -268,7 +268,7 @@ Chạy máy chủ cục bộ với thời gian chờ ngắn để thử đặt l
 
 | ID | Ưu tiên | Bước | Kết quả mong đợi |
 |---|---|---|---|
-| QMK-01 | P1 | Tạo tài khoản, xem ô **Cho phép khôi phục tài khoản bằng recovery key** | Mặc định tắt. Bật và tắt đổi phần giải thích |
+| QMK-01 | P1 | Tạo tài khoản, xem ô **Khôi phục tài khoản bằng recovery key** và câu đồng ý điều khoản | Ô khôi phục chọn sẵn, bật tắt đổi dòng giải thích. Hai liên kết trong câu đồng ý mở đúng trang; bấm liên kết không đổi ô chọn |
 | QMK-02 | P1 | Tạo tài khoản có bật ô đó; ở máy khác bấm **Quên mật khẩu?**, nhập tên đăng nhập và mã (A1) | Đặt được mật khẩu mới. Nút **Đổi mật khẩu** chỉ bật sau khi đánh dấu đã lưu mã mới. Đủ dữ liệu. Mật khẩu và mã cũ bị từ chối |
 | QMK-03 | P1 | Tài khoản không bật ô đó, làm như QMK-02 (A5) | Báo không xác nhận được. Không có gì thay đổi |
 | QMK-04 | P1 | Máy còn kho: mở bằng recovery key (A2, A3) | Hỏi **Đặt mật khẩu mới?**. Chọn **Để sau** thì vào app bình thường |

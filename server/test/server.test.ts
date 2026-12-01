@@ -302,24 +302,24 @@ test('tên đăng nhập sai quy tắc bị từ chối bằng 400', async () =>
 
 test('đặt mã mời thì bắt buộc: thiếu hoặc sai bị từ chối và không tạo tài khoản', async () => {
   const s = setup({ registerCode: CODE });
-  assert.equal((await reg(s, { username: 'an' + 'h1' })).status, 403);
-  assert.equal((await reg(s, { username: 'anh1', registerCode: 'sai-ma-moi-nhe-xxx' })).status, 403);
+  assert.equal((await reg(s, { username: 'anh.mot' })).status, 403);
+  assert.equal((await reg(s, { username: 'anh.mot', registerCode: 'sai-ma-moi-nhe-xxx' })).status, 403);
   assert.equal(s.store.users.size, 0);
-  assert.equal((await reg(s, { username: 'anh1', registerCode: CODE })).status, 200);
+  assert.equal((await reg(s, { username: 'anh.mot', registerCode: CODE })).status, 200);
 });
 
 test('mã mời đặt quá ngắn thì đóng đăng ký, kể cả khi gửi đúng mã đó', async () => {
   const s = setup({ registerCode: 'ngan' });
-  assert.equal((await reg(s, { username: 'anh1', registerCode: 'ngan' })).status, 403);
+  assert.equal((await reg(s, { username: 'anh.mot', registerCode: 'ngan' })).status, 403);
   assert.equal(s.store.users.size, 0);
 });
 
 test('mã mời sai nhiều lần bị khóa theo IP; đúng mã cũng phải chờ', async () => {
   const s = setup({ registerCode: CODE });
-  for (let i = 0; i < 5; i++) assert.equal((await reg(s, { username: 'anh1', registerCode: `doan-sai-so-${i}-xxxx` }, '198.51.100.9')).status, 403);
-  assert.equal((await reg(s, { username: 'anh1', registerCode: CODE }, '198.51.100.9')).status, 429);
+  for (let i = 0; i < 5; i++) assert.equal((await reg(s, { username: 'anh.mot', registerCode: `doan-sai-so-${i}-xxxx` }, '198.51.100.9')).status, 403);
+  assert.equal((await reg(s, { username: 'anh.mot', registerCode: CODE }, '198.51.100.9')).status, 429);
   s.clock.advance(31);
-  assert.equal((await reg(s, { username: 'anh1', registerCode: CODE }, '198.51.100.9')).status, 200);
+  assert.equal((await reg(s, { username: 'anh.mot', registerCode: CODE }, '198.51.100.9')).status, 200);
 });
 
 test('mỗi IP chỉ đăng ký được một số lần, quá thì khóa 1 giờ; IP khác không bị ảnh hưởng', async () => {
@@ -336,12 +336,12 @@ test('mỗi IP chỉ đăng ký được một số lần, quá thì khóa 1 gi�
 
 test('đạt số tài khoản tối đa thì ngừng nhận đăng ký mới nhưng người cũ vẫn đăng nhập được', async () => {
   const s = setup({ maxUsers: 2 });
-  assert.equal((await reg(s, { username: 'mot' }, '10.0.0.1')).status, 200);
-  assert.equal((await reg(s, { username: 'hai' }, '10.0.0.2')).status, 200);
-  const full = await reg(s, { username: 'bon' }, '10.0.0.3');
+  assert.equal((await reg(s, { username: 'nguoi.mot' }, '10.0.0.1')).status, 200);
+  assert.equal((await reg(s, { username: 'nguoi.hai' }, '10.0.0.2')).status, 200);
+  const full = await reg(s, { username: 'nguoi.bon' }, '10.0.0.3');
   assert.equal(full.status, 403);
   assert.equal(((await full.json()) as any).error, 'full');
-  assert.equal((await s.call('POST', '/auth/login', { body: { username: 'mot', authKey: authKey() } })).status, 200);
+  assert.equal((await s.call('POST', '/auth/login', { body: { username: 'nguoi.mot', authKey: authKey() } })).status, 200);
 });
 
 test('mỗi tài khoản có tối đa 20 thiết bị; thiết bị lâu không dùng nhất bị gỡ', async () => {
@@ -498,3 +498,18 @@ test('đăng ký bắt buộc gửi đúng phiên bản điều khoản; tài kh
   assert.equal(u?.termsVersion, TERMS_VERSION);
   assert.ok((u?.termsAt ?? 0) > 0);
 });
+
+test('tên tạo mới phải từ 6 ký tự; tài khoản có tên ngắn hơn tạo từ trước vẫn đăng nhập được', async () => {
+  const s = setup();
+  for (const name of ['an', 'abc', 'abcde']) {
+    const r = await register(s, name);
+    assert.equal(r.res.status, 400, name);
+    assert.equal(((await r.res.json()) as any).error, 'bad_username');
+  }
+  assert.equal((await register(s, 'abcdef')).res.status, 200);
+  // Tài khoản 3 ký tự có từ trước khi đổi quy tắc.
+  const old = (await s.store.userByUsername('abcdef'))!;
+  await s.store.createUser({ ...old, id: 'cu', username: 'abc' });
+  assert.equal((await s.call('POST', '/auth/login', { body: { username: 'ABC', authKey: authKey() } })).status, 200);
+});
+

@@ -76,6 +76,8 @@ const LOCK_MAX = 900;
 const ACCOUNT_LOCK_MAX = 60;
 const ATTEMPT_TTL = 24 * 3600; // dòng đếm lần sai không cập nhật quá lâu thì bị dọn
 const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+/** Tên tạo mới phải dài ít nhất chừng này. Đăng nhập vẫn nhận tên từ 3 ký tự: tài khoản tạo trước đó không bị khóa ngoài. */
+export const NEW_USERNAME_MIN = 6;
 /** Byte ngẫu nhiên của salt PBKDF2 và của refresh token. */
 const SALT_BYTES = 16;
 const REFRESH_TOKEN_BYTES = 32;
@@ -328,7 +330,7 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
     const authKey = str(body?.authKey, MAX_LEN.authKey);
     if (!rawName || !authKey) return err(400, ErrorCode.badRequest, 'Thiếu tên đăng nhập hoặc authKey');
     const username = normalizeUsername(rawName);
-    if (!username) return err(400, ErrorCode.badUsername, 'Tên đăng nhập gồm 3 đến 32 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang');
+    if (!username || username.length < NEW_USERNAME_MIN) return err(400, ErrorCode.badUsername, 'Tên đăng nhập mới gồm 6 đến 32 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang');
     const key = parseKey(authKey);
     if (!key) return err(400, ErrorCode.badRequest, 'authKey phải là base64 của 32 byte');
     if (str(body?.termsVersion, MAX_LEN.termsVersion) !== TERMS_VERSION) return err(400, ErrorCode.termsRequired, 'Cần đồng ý Điều khoản và Chính sách quyền riêng tư (phiên bản hiện hành)');

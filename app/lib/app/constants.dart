@@ -124,24 +124,32 @@ abstract final class AccountPolicy {
         PasswordIssue.tooWeak => tr('Mật khẩu quá dễ đoán. Dài hơn, hoặc ghép vài từ không liên quan.'),
         null => null,
       };
-  /// Tên đăng nhập: [usernameMinLength]–[usernameMaxLength] ký tự, bắt đầu bằng chữ hoặc số.
-  /// Khớp `USERNAME_RE` trong server/src/handler.ts (có test đối chiếu).
-  static const usernameMinLength = 3;
+  /// Tên đăng nhập bắt đầu bằng chữ hoặc số. Tên **tạo mới** dài [usernameMinLength]–[usernameMaxLength] ký tự; đăng
+  /// nhập và khôi phục vẫn nhận tên từ [loginMinLength] ký tự, để tài khoản tạo trước đó không bị khóa ngoài.
+  /// Khớp `USERNAME_RE` và `NEW_USERNAME_MIN` trong server/src/handler.ts (có test đối chiếu).
+  static const usernameMinLength = 6;
+  static const loginMinLength = 3;
   static const usernameMaxLength = 32;
   static const usernamePattern = r'^[a-z0-9][a-z0-9._-]{2,31}$';
   static final _username = RegExp(usernamePattern);
 
-  /// Mô tả quy tắc tên đăng nhập (đã dịch).
+  /// Mô tả quy tắc tên đăng nhập khi tạo tài khoản (đã dịch).
   static String get usernameRule => tr('{p0} đến {p1} ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang, bắt đầu bằng chữ hoặc số',
       {'p0': usernameMinLength, 'p1': usernameMaxLength});
 
-  /// Lời báo tên đăng nhập không hợp lệ (đã dịch).
-  static String get usernameError => tr('Tên đăng nhập gồm {p0} đến {p1} ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang, bắt đầu bằng chữ hoặc số.',
-      {'p0': usernameMinLength, 'p1': usernameMaxLength});
+  /// Lời báo tên đăng nhập không hợp lệ (đã dịch). [registering]: đang tạo tài khoản mới.
+  static String usernameError({required bool registering}) => tr('Tên đăng nhập gồm {p0} đến {p1} ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang, bắt đầu bằng chữ hoặc số.',
+      {'p0': registering ? usernameMinLength : loginMinLength, 'p1': usernameMaxLength});
 
   /// Lời báo ngay dưới ô nhập khi tên đã gõ mà sai quy tắc; `null` khi còn để trống hoặc đã hợp lệ.
-  static String? usernameFieldError(String raw) =>
-      raw.trim().isEmpty || normalizeUsername(raw) != null ? null : usernameError;
+  static String? usernameFieldError(String raw, {required bool registering}) =>
+      raw.trim().isEmpty || checkUsername(raw, registering: registering) != null ? null : usernameError(registering: registering);
+
+  /// Tên đã chuẩn hóa nếu dùng được cho việc đang làm, không thì `null`.
+  static String? checkUsername(String raw, {required bool registering}) {
+    final name = normalizeUsername(raw);
+    return name == null || (registering && name.length < usernameMinLength) ? null : name;
+  }
 
   /// Chuẩn hóa tên đăng nhập (bỏ khoảng trắng đầu cuối, chữ thường); null nếu không hợp lệ.
   static String? normalizeUsername(String raw) {

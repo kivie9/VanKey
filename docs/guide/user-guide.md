@@ -58,7 +58,7 @@ Chỉ tải từ [bản phát hành mới nhất trên GitHub](https://github.co
 
 | Cách | Cần có | Khi nào có hiệu lực | Mặc định |
 |---|---|---|---|
-| **Khôi phục bằng recovery key** | Tên đăng nhập, mã khôi phục, mạng. Dùng được trên máy mới | Ngay | Tắt. Bật khi tạo tài khoản hoặc trong Cài đặt (cần mật khẩu) |
+| **Khôi phục bằng recovery key** | Tên đăng nhập, mã khôi phục, mạng. Dùng được trên máy mới | Ngay | Chọn sẵn khi tạo tài khoản (bỏ chọn được). Tài khoản cũ: bật trong Cài đặt (cần mật khẩu) |
 | **Đặt lại từ thiết bị** | Một thiết bị đang đăng nhập và còn mở được kho | Sau 48 giờ chờ | Bật |
 
 Bật khôi phục bằng recovery key nghĩa là ai có **cả** tên đăng nhập **lẫn** mã khôi phục sẽ chiếm được tài khoản và đọc được kho. Cất mã cẩn thận như mật khẩu.

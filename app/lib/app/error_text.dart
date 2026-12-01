@@ -77,8 +77,8 @@ const Map<String, String> _exact = {
   'Token không hợp lệ hoặc đã hết hạn': 'The token is invalid or has expired',
   'Tài khoản không còn hợp lệ': 'This account is no longer valid',
   'Tài khoản đã có kho': 'The account already has a vault',
-  'Tên đăng nhập gồm 3 đến 32 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang':
-      'A username has 3 to 32 characters: lowercase letters, digits, dot, underscore or hyphen',
+  'Tên đăng nhập mới gồm 6 đến 32 ký tự: chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang':
+      'A new username has 6 to 32 characters: lowercase letters, digits, dot, underscore or hyphen',
   'Tên đăng nhập hoặc mật khẩu không đúng': 'Wrong username or password',
   'Tên đăng nhập đã được dùng': 'This username is already taken',
   'Yêu cầu quá lớn hoặc không phải JSON': 'The request is too large or is not JSON',

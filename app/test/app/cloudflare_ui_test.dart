@@ -85,7 +85,7 @@ void main() {
     addTearDown(tester.view.reset);
     final c = VaultController()..debugUnlock();
     await tester.pumpWidget(MaterialApp(home: CloudflareLoginScreen(controller: c)));
-    await tester.enterText(find.widgetWithText(TextField, 'Tên đăng nhập'), 'a.b');
+    await tester.enterText(find.widgetWithText(TextField, 'Tên đăng nhập'), 'nguoi.dung');
     await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu tài khoản'), 'ngan');
     await tester.pump();
 

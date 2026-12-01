@@ -45,7 +45,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _show = false;
   bool _saved = false;
   bool _agreed = false;
-  bool _recoveryOptIn = false; // cho phép khôi phục tài khoản bằng recovery key
+  bool _recoveryOptIn = true; // cho phép khôi phục tài khoản bằng recovery key; bỏ chọn được
   String? _error;
   bool _vaultMismatch = false;
   bool? _driveHasVault; // null: chưa đăng nhập Google; true: Drive đã có kho (mở); false: chưa có (tạo)
@@ -149,7 +149,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _serverValid(VaultController c) {
     if (c.busy) return false;
     if (_selfHost && !VaultController.isAllowedServerUrl(_url.text)) return false;
-    if (AccountPolicy.normalizeUsername(_user.text) == null) return false;
+    if (AccountPolicy.checkUsername(_user.text, registering: _register) == null) return false;
     if (_register && !_agreed) return false;
     if (_register) return _passLongEnough && _passMatch;
     return _pass.text.isNotEmpty;
@@ -282,7 +282,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           labelText: tr('Tên đăng nhập'),
           helperText: _register ? AccountPolicy.usernameRule : null,
           helperMaxLines: 3,
-          errorText: AccountPolicy.usernameFieldError(_user.text),
+          errorText: AccountPolicy.usernameFieldError(_user.text, registering: _register),
           errorMaxLines: 3,
         ),
         onChanged: (_) => setState(() {}),
@@ -299,17 +299,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ],
       if (_register) ...[
         const SizedBox(height: Gap.md),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
+        CheckRow(
           value: _recoveryOptIn,
-          onChanged: c.busy ? null : (v) => setState(() => _recoveryOptIn = v ?? false),
-          title: Text(tr('Cho phép khôi phục tài khoản bằng recovery key')),
-          subtitle: Text(
-            _recoveryOptIn
-                ? tr('Nếu quên mật khẩu, tên đăng nhập và recovery key đủ để đặt mật khẩu mới từ bất kỳ thiết bị nào. Người có cả hai thông tin này chiếm được tài khoản và đọc được kho.')
-                : tr('Tắt: quên mật khẩu trên máy mới thì không lấy lại được tài khoản bằng recovery key.'),
-          ),
+          onChanged: c.busy ? null : (v) => setState(() => _recoveryOptIn = v),
+          title: Text(tr('Khôi phục tài khoản bằng recovery key')),
+          note: _recoveryOptIn
+              ? tr('Quên mật khẩu vẫn lấy lại được. Ai có cả tên đăng nhập và recovery key cũng vào được tài khoản.')
+              : tr('Tắt: máy mới không lấy lại được tài khoản bằng recovery key.'),
         ),
         TermsConsent(value: _agreed, onChanged: (v) => setState(() => _agreed = v)),
       ],

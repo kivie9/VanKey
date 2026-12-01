@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vankey/app/screens/onboarding_screen.dart';
 import 'package:vankey/app/vault_controller.dart';
+import 'package:vankey/app/widgets/terms_consent.dart';
 
 Future<void> _open(WidgetTester tester) async {
   await tester.binding.setSurfaceSize(const Size(420, 1300));
@@ -73,9 +74,17 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Nhập lại mật khẩu'), 'mat-khau-du-dai-1');
     await tester.pump();
     expect(_enabled(tester), isFalse, reason: 'chưa đồng ý Điều khoản và Chính sách quyền riêng tư');
-    // Ô khôi phục bằng recovery key là tùy chọn, mặc định tắt.
-    final optIn = find.widgetWithText(CheckboxListTile, 'Cho phép khôi phục tài khoản bằng recovery key');
-    expect(tester.widget<CheckboxListTile>(optIn).value, isFalse);
+    // Ô khôi phục bằng recovery key mặc định bật, bỏ chọn được; luôn nói rõ ai vào được tài khoản.
+    final optIn = find.widgetWithText(CheckRow, 'Khôi phục tài khoản bằng recovery key');
+    expect(tester.widget<CheckRow>(optIn).value, isTrue);
+    expect(find.textContaining('cũng vào được tài khoản'), findsOneWidget);
+    await tester.tap(find.text('Khôi phục tài khoản bằng recovery key'));
+    await tester.pump();
+    expect(tester.widget<CheckRow>(optIn).value, isFalse);
+
+    // Hai liên kết nằm trong câu đồng ý, không còn nút riêng.
+    expect(find.textContaining(RegExp(r'Điều\skhoản\ssử\sdụng'), findRichText: true), findsOneWidget);
+    expect(find.byType(TextButton).evaluate().where((e) => (e.widget as TextButton).child.toString().contains('Đọc')), isEmpty);
     await tester.tap(find.byType(Checkbox).last);
     await tester.pump();
     expect(_enabled(tester), isTrue, reason: 'mã mời và ô khôi phục không bắt buộc');
